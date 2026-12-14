@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ARAI Architecture Atlas</title>
+<style>
+/* Layout: a sticky toolbar, a lane map of clickable components, a right-hand detail drawer, then reference sections. */
+:root {
+  --bg: #f6f5f1;          /* warm linen, like a returns-desk ledger */
+  --surface: #ffffff;
+  --surface-2: #eeece6;
+  --fg: #1d2330;
+  --fg-muted: #5b6373;
+  --line: #d8d5cc;
+  --accent: #8f2f3a;      /* madder, a textile dye */
+  --accent-fg: #ffffff;
+  --indigo: #3b4a8a;      /* offline / ML lane */
+  --teal: #246b6b;        /* serving lane */
+  --madder: #8f2f3a;      /* UI lane */
+  --ochre: #8a6117;       /* platform lane */
+  --slate: #566070;       /* governance lane */
+  --warn-bg: #fbf1e4;
+  --warn-fg: #7a4a00;
+  --ok: #2f6b3a;
+  --shadow: 0 10px 30px rgba(29,35,48,.14);
+  --display: "Segoe UI Variable Display", "Segoe UI", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  --body: "Segoe UI", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15181f; --surface: #1d2129; --surface-2: #262b35; --fg: #e8e6df; --fg-muted: #a3a8b3; --line: #353b47;
+    --accent: #d9737f; --accent-fg: #15181f; --indigo: #9aa7e6; --teal: #6fc0bd; --madder: #d9737f; --ochre: #d9ad57; --slate: #a9b1c0;
+    --warn-bg: #2e2518; --warn-fg: #f0c683; --ok: #7fc48d; --shadow: 0 10px 30px rgba(0,0,0,.5); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15181f; --surface: #1d2129; --surface-2: #262b35; --fg: #e8e6df; --fg-muted: #a3a8b3; --line: #353b47;
+  --accent: #d9737f; --accent-fg: #15181f; --indigo: #9aa7e6; --teal: #6fc0bd; --madder: #d9737f; --ochre: #d9ad57; --slate: #a9b1c0;
+  --warn-bg: #2e2518; --warn-fg: #f0c683; --ok: #7fc48d; --shadow: 0 10px 30px rgba(0,0,0,.5); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--body); -webkit-text-size-adjust: 100%; }
+a { color: var(--accent); }
+code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); padding: .05em .35em; border-radius: 3px; }
+h1, h2, h3, h4 { font-family: var(--display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.7rem, 3.5vw, 2.4rem); letter-spacing: -.01em; }
+h2 { font-size: 1.35rem; margin-bottom: .6rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0 0 .7rem; max-width: 72ch; }
+ul, ol { margin: 0 0 .7rem; padding-left: 1.25rem; }
+li { margin-bottom: .35rem; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.eyebrow { font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; color: var(--fg-muted); font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* toolbar */
+.bar { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
+.bar .wrap { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; padding-block: .6rem; }
+.bar .brand { font-family: var(--display); font-weight: 700; letter-spacing: -.01em; }
+.bar nav { display: flex; flex-wrap: wrap; gap: .25rem .9rem; font-size: .9rem; }
+.bar nav a { color: var(--fg-muted); text-decoration: none; }
+.bar nav a:hover { color: var(--fg); }
+.bar input { margin-left: auto; min-width: 220px; flex: 1 1 220px; max-width: 360px; padding: .45rem .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: inherit; }
+.bar input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* hero */
+.hero { padding-block: 2.2rem 1.4rem; }
+.hero .lede { font-size: 1.08rem; max-width: 70ch; color: var(--fg); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; border-left: 1px solid var(--line); border-top: 1px solid var(--line); margin-top: 1.4rem; }
+.fact { background: var(--surface); padding: .8rem .9rem; min-width: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.fact b { display: block; font-family: var(--display); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.fact span { font-size: .8rem; color: var(--fg-muted); }
+
+section.block { padding-block: 1.6rem; border-top: 1px solid var(--line); }
+section.block > .wrap > p.intro { color: var(--fg-muted); }
+
+/* map */
+.lanes { display: grid; gap: .9rem; }
+.lane { display: grid; grid-template-columns: 150px 1fr; gap: .9rem; border-left: 4px solid var(--lane-color, var(--slate)); background: var(--surface); padding: .8rem .9rem; }
+.lane-head { min-width: 0; }
+.lane-head h3 { color: var(--lane-color); font-size: .95rem; }
+.lane-head p { font-size: .8rem; color: var(--fg-muted); margin: .25rem 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; min-width: 0; }
+.chip { border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: .88rem; padding: .45rem .7rem; border-radius: 6px; cursor: pointer; text-align: left; display: inline-flex; flex-direction: column; gap: .05rem; min-width: 0; max-width: 100%; }
+.chip small { font-size: .72rem; color: var(--fg-muted); }
+.chip:hover, .chip:focus-visible { border-color: var(--lane-color); box-shadow: inset 0 0 0 1px var(--lane-color); outline: none; }
+.chip.dim { opacity: .35; }
+.chip.store { border-style: dashed; }
+.arrow { color: var(--fg-muted); font-size: 1rem; user-select: none; }
+.legend { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; font-size: .82rem; color: var(--fg-muted); margin-top: .8rem; }
+.legend span::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .4em; border: 1px solid var(--line); vertical-align: -.05em; background: var(--bg); }
+.legend .st::before { border-style: dashed; }
+
+/* drawer */
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100%); background: var(--surface); box-shadow: var(--shadow); transform: translateX(102%); transition: transform .25s ease; z-index: 30; display: flex; flex-direction: column; }
+.drawer.open { transform: none; }
+.drawer header { padding: 1rem max(16px, env(safe-area-inset-right, 0px)) .6rem 1.2rem; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: start; }
+.drawer header .lane-tag { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: var(--lane-color); }
+.drawer header h2 { margin: .2rem 0 .3rem; font-size: 1.35rem; }
+.drawer header .files { font-family: var(--mono); font-size: .76rem; color: var(--fg-muted); word-break: break-word; }
+.close { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 6px; padding: .35rem .6rem; cursor: pointer; font: inherit; }
+.tabs { display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem 1.2rem 0; border-bottom: 1px solid var(--line); }
+.tabs button { border: none; background: none; color: var(--fg-muted); padding: .5rem .7rem; cursor: pointer; font: inherit; font-size: .88rem; border-bottom: 2px solid transparent; }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--lane-color); font-weight: 600; }
+.panel { overflow: auto; padding: 1rem 1.2rem 2rem; flex: 1; }
+.panel h4 { margin: 1rem 0 .4rem; font-size: .95rem; }
+.panel .why { color: var(--fg-muted); }
+.panel .ref { font-family: var(--mono); font-size: .72rem; color: var(--lane-color); margin-left: .35rem; white-space: nowrap; }
+.q { border: 1px solid var(--line); border-radius: 6px; padding: .7rem .9rem; margin-bottom: .6rem; background: var(--bg); }
+.q summary { cursor: pointer; font-weight: 600; }
+.q p { margin: .5rem 0 0; }
+.techlist { display: flex; flex-wrap: wrap; gap: .4rem; }
+.techlist span { border: 1px solid var(--line); border-radius: 999px; padding: .15rem .6rem; font-size: .82rem; background: var(--bg); }
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 25; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.scrim.open { opacity: 1; pointer-events: auto; }
+
+/* reference sections */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+th, td { text-align: left; vertical-align: top; padding: .55rem .7rem; border-bottom: 1px solid var(--line); min-width: 0; }
+th { font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); background: var(--surface-2); position: sticky; top: 0; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: none; }
+
+.path { display: grid; gap: .5rem; counter-reset: step; }
+.step { display: grid; grid-template-columns: 2.2rem 1fr; gap: .6rem; background: var(--surface); border: 1px solid var(--line); padding: .6rem .8rem; }
+.step::before { counter-increment: step; content: counter(step); font-family: var(--display); font-weight: 700; color: var(--teal); font-size: 1.1rem; }
+.step b { display: block; }
+.step span { color: var(--fg-muted); font-size: .88rem; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.2rem; }
+
+.timeline { border-left: 2px solid var(--line); margin-left: .4rem; padding-left: 1.2rem; display: grid; gap: .9rem; }
+.tl { position: relative; }
+.tl::before { content: ""; position: absolute; left: calc(-1.2rem - 6px); top: .45em; width: 10px; height: 10px; border-radius: 50%; background: var(--indigo); }
+.tl time { font-family: var(--mono); font-size: .78rem; color: var(--fg-muted); display: block; }
+.tl b { display: block; }
+
+.edge { background: var(--warn-bg); color: var(--warn-fg); border-left: 3px solid var(--ochre); padding: .6rem .8rem; margin-bottom: .55rem; }
+.edge b { display: block; color: var(--fg); }
+.edge .ref { font-family: var(--mono); font-size: .72rem; }
+.open-list li { margin-bottom: .55rem; }
+.foot { color: var(--fg-muted); font-size: .82rem; padding-block: 2rem; border-top: 1px solid var(--line); }
+.hint { font-size: .85rem; color: var(--fg-muted); }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 720px) {
+  .lane { grid-template-columns: 1fr; }
+  .drawer header { padding-left: max(16px, env(safe-area-inset-left, 0px)); }
+  .tabs, .panel { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) { .drawer, .scrim { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="wrap">
+    <span class="brand">ARAI Architecture Atlas</span>
+    <nav>
+      <a href="#map">Map</a>
+      <a href="#path">Request path</a>
+      <a href="#stack">Stack choices</a>
+      <a href="#timeline">Timeline</a>
+      <a href="#edges">Sharp edges</a>
+      <a href="#open">Open decisions</a>
+      <a href="#questions">Question bank</a>
+    </nav>
+    <input id="search" type="search" placeholder="Filter components (e.g. skops, CSRF, gate)" aria-label="Filter components">
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Adaptive Return Abuse Intelligence, branch deploy-and-snapshots, 19 October 2026</div>
+    <h1>How ARAI is built, and why each piece is the way it is</h1>
+    <p class="lede">ARAI is a demonstration for Indian online apparel retail. A Returns Analyst gets a ranked review queue of customers whose returns look like abuse, with evidence for each case, a style investigation queue, a four-eyes review workflow and an evaluation page that shows how the model compares with a plain return-rate rule. Everything is trained and proven on synthetic worlds, served from PostgreSQL by a FastAPI worker pair, and operated from a React workbench. Click any component on the map to open its design record.</p>
+    <div class="facts" id="facts"></div>
+  </div>
+</header>
+
+<section class="block" id="map">
+  <div class="wrap">
+    <h2>System map</h2>
+    <p class="intro">Five lanes. The offline lane produces a frozen model bundle; the serving lane scores uploaded snapshots against it and keeps every result in PostgreSQL; the UI reads only the API; the platform lane runs it on a laptop, in Compose, or on one AWS VM; the governance lane is the specification package that every other lane is checked against. Dashed boxes are stores. Click a box.</p>
+    <div class="lanes" id="lanes"></div>
+    <div class="legend"><span>component (click to open)</span><span class="st">store or artifact</span><span style="color:var(--fg-muted)">Filter with the search box above; matches stay bright.</span></div>
+  </div>
+</section>
+
+<section class="block" id="path">
+  <div class="wrap two">
+    <div>
+      <h2>A request on the public VM</h2>
+      <p class="intro">What happens when an analyst opens a case at arai-demo.duckdns.org.</p>
+      <div class="path" id="reqpath"></div>
+    </div>
+    <div>
+      <h2>A scoring job</h2>
+      <p class="intro">What happens after an admin uploads a snapshot and presses Score.</p>
+      <div class="path" id="jobpath"></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="stack">
+  <div class="wrap">
+    <h2>Technology choices</h2>
+    <p class="intro">What was chosen, the reason recorded in the specification or the code, and what else would have worked. Decision rows are AM-xx in final-spec/DECISIONS.md and D-xxx in the pre-1.0 record.</p>
+    <div class="tablewrap"><table id="stacktable"><thead><tr><th>Layer</th><th>Chosen</th><th>Why this one</th><th>Could have been</th><th>Watch out for</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section class="block" id="timeline">
+  <div class="wrap two">
+    <div>
+      <h2>How it got here</h2>
+      <div class="timeline" id="tl"></div>
+    </div>
+    <div>
+      <h2>The four experiments</h2>
+      <div class="tablewrap"><table><thead><tr><th>Exp.</th><th>Simulator</th><th>Features / gate</th><th>Test: model vs rule</th><th>State</th></tr></thead><tbody>
+        <tr><td>1</td><td>generator-config 1.3 (generous)</td><td>17 / 3 legs</td><td class="num">71.5% / 23.9%</td><td>recorded; branch v2</td></tr>
+        <tr><td>2</td><td>1.3</td><td>43 / 4 legs</td><td class="num">73.7% / 24.0%</td><td>published in data/artifacts; commit b157edf</td></tr>
+        <tr><td>3</td><td>3.0 (honest late returns, fewer abusive actions)</td><td>43 / 4 legs</td><td class="num">54.8% / 18.6%</td><td>recorded, set aside by the owner</td></tr>
+        <tr><td>4</td><td>4.0 (generates as 1.3)</td><td>43 / 5 legs</td><td class="num">76.6% / 21.8%</td><td>served now; data/EXP-20261005-04; bundle m-7f2dafb5…</td></tr>
+      </tbody></table></div>
+      <p class="hint" style="margin-top:.8rem">Each final test was run once and may not be rerun. Precision is measured at a review budget of 5% of eligible customers, pooled over five untouched test worlds. The repeat-claimant gate leg was met with little margin (about 6% of that group reviewed, against a rule rate that moves between 5.9% and 7.5%).</p>
+      <h2 style="margin-top:1.4rem">What the model depends on</h2>
+      <div class="tablewrap"><table><thead><tr><th>Feature set (out of fold, training worlds)</th><th>Precision</th></tr></thead><tbody>
+        <tr><td>All 43 features</td><td class="num">0.755</td></tr>
+        <tr><td>Without the 20 claim features</td><td class="num">0.609</td></tr>
+        <tr><td>Without the 10 timing features</td><td class="num">0.569</td></tr>
+        <tr><td>Without both</td><td class="num">0.347</td></tr>
+        <tr><td>Return-rate rule</td><td class="num">0.234</td></tr>
+        <tr><td>Stress worlds where honest customers return late</td><td class="num">0.348 to 0.460</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="edges">
+  <div class="wrap">
+    <h2>Sharp edges that cut across components</h2>
+    <p class="intro">The things a new owner is most likely to trip on. Each component drawer has its own list; these are the ones that span several.</p>
+    <div class="two" id="edgelist"></div>
+  </div>
+</section>
+
+<section class="block" id="open">
+  <div class="wrap two">
+    <div>
+      <h2>Decisions still open for the owner</h2>
+      <ul class="open-list" id="openlist"></ul>
+    </div>
+    <div>
+      <h2>Known stale spots in the documents</h2>
+      <p class="intro">Found while reading the code against the documents. None changes behaviour; each is a line to fix.</p>
+      <ul class="open-list" id="stalelist"></ul>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="questions">
+  <div class="wrap">
+    <h2>Question bank</h2>
+    <p class="intro">Three questions per component that whoever built or owns this system must be able to answer. The same questions appear in each component drawer. Click a question for the answer the code supports.</p>
+    <div id="qbank"></div>
+  </div>
+</section>
+
+<footer class="foot"><div class="wrap">Built from the repository on 19 October 2026: final-spec (package 4.1, AM-01 to AM-74), docs/design, records, RUNBOOK, and the source under src/arai, web and deploy. Where a document and the code disagree, the code is described and the document is listed under stale spots. Self-contained file; nothing is loaded from the network.</div></footer>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle" hidden>
+  <header>
+    <div>
+      <div class="lane-tag" id="dlane"></div>
+      <h2 id="dtitle"></h2>
+      <div class="files" id="dfiles"></div>
+    </div>
+    <button class="close" id="dclose" aria-label="Close">Close</button>
+  </header>
+  <div class="tabs" role="tablist" id="dtabs"></div>
+  <div class="panel" id="dpanel"></div>
+</aside>
+
+<script>
+"use strict";
+// ---------- data ----------
+const LANES = [
+  { id: "offline", name: "Offline pipeline", color: "var(--indigo)", blurb: "Runs on a laptop from seeds; ends in a frozen, content-addressed model bundle. Never runs in serving." },
+  { id: "serving", name: "Serving", color: "var(--teal)", blurb: "FastAPI + one worker + PostgreSQL. Scores uploaded snapshots against the active bundle; every served fact is a row." },
+  { id: "ui", name: "Analyst workbench", color: "var(--madder)", blurb: "React/Vite single-page app on the same origin as the API. Applies presentation rules only." },
+  { id: "platform", name: "Platform and operations", color: "var(--ochre)", blurb: "Three ways to run the same containers or process: laptop, Compose, one AWS VM." },
+  { id: "governance", name: "Governance", color: "var(--slate)", blurb: "The specification package every lane is checked against, and the evidence that it was." }
+];
+
+const FACTS = [
+  ["4", "experiments, one final test each"],
+  ["43 + 2", "model features, plus two evidence-only link measures"],
+  ["9", "registered candidates; one selected (hgb_leaf15_w6_s3)"],
+  ["5", "gate legs protecting honest groups"],
+  ["76.6% vs 21.8%", "precision at a 5% review budget, model vs rule, test worlds"],
+  ["10 / 5 / 5 / 1 + 11", "training / validation / test / demo worlds, plus stress worlds"],
+  ["13", "SQL migrations; 9 result tables written in one transaction"],
+  ["74", "amendment decisions AM-01 to AM-74; 113 acceptance criteria (106 pass, 7 partial)"],
+  ["237 / 30 / 71", "Python tests / web tests / browser walkthrough checks"],
+  ["t3.small", "ap-south-1, public since 19 Oct 2026 at arai-demo.duckdns.org"]
+];
+
+// Components. Text uses backticks for code; strings are double-quoted.
+const C = [
+// ---------------- OFFLINE ----------------
+{ id: "generator", lane: "offline", name: "Synthetic world generator", tag: "worlds from seeds",
+  files: "src/arai/generator/{world,profiles,sales,returns,abuse,relationships,assemble,context}.py · contracts/generator-config.yaml, generator-policy.yaml, private-truth.yaml",
+  what: [
+    "`WorldBuilder` runs fixed stages: profiles and abuse allocation, relationships (households, coordination rings, shared addresses, devices and payment instruments), base orders and fulfilment, honest returns, then the abuse layer (`choose_hot_list`, `run_campaigns`, `run_solo_actions`), and finally the seven operational tables plus thirteen private truth tables.",
+    "A full world is 10,000 customers on a 300-SKU, 37-style catalog, twelve months of history to a cutoff of 2026-09-09 23:59:59 IST, priced in INR. `write_world` writes canonical CSVs with a `manifest.json` (hashes, row counts, code and config hashes), Parquet copies, and the truth under a separate private root with its own manifest.",
+    "The label is `y_abuse = 1` when a customer completed at least one action visible at the cutoff. Three action types exist: deceptive non-receipt claim, deceptive contents claim and temporary-use return. Honest events are generated first; abuse only uses units that honest requests left unreserved, so turning abuse off removes abuse and nothing else."
+  ],
+  decisions: [
+    ["Abuse is made to look like honest behaviour", "One claim-delay law for every claim (min(30, Gamma(2,3)) days), honest reason-code mix, the target style at a random line position in an ordinary basket, whole-parcel claims at the same rate as genuinely lost parcels. Early worlds made every late claim a ring claim, which the model learned trivially.", "AM-19, AM-20, AM-29"],
+    ["Honest claims are correlated too", "Household co-orders, address-level delivery incidents and a private per-address genuine-failure multiplier give the linked-claim signal honest noise, so coordination evidence cannot be read off structure alone.", "AM-24"],
+    ["Campaign orders exist only in private truth", "Rings buy their target style like anyone else; only `order_truth` marks the order. Nothing in the operational tables says which order was a campaign.", "AM-03, AM-20"],
+    ["Allocation is probabilistic, not quota-based", "Overlay rates (claim .035, temp-only .025, both .005, weighted by persona) are probabilities; an invalid probability raises rather than being clipped.", "A-04"],
+    ["Generator-config 4.0 generates as 1.3 did", "The harsher 3.0 simulator (honest late returners) was set aside by the owner; its behaviour survives only as stress worlds 5508 to 5511.", "AM-49, AM-51"]
+  ],
+  gotchas: [
+    "The generator is hash-locked: `generator/*.py`, `catalog.py`, `settings.py` and `rng.py` are hashed into every world manifest. Any edit is a new simulator and belongs to a new experiment; `arai generate` refuses to overwrite a world from another code or config hash without `--overwrite`. Ruff excludes these files for the same reason.",
+    "World ids encode their origin: `W<seed>`, `N<n>` for a non-default size, `X<hash>` for overrides. Only default `W<seed>` worlds can be snapshotted.",
+    "A style counts as targeted only when one ring has three or more accounts with completed coordinated claims on it; fewer is `sub_threshold`.",
+    "Every uncompleted action keeps a reason (`after_cutoff`, `cancelled`, `no_unreserved_unit`, ...) so the truth explains why a planned action is absent."
+  ],
+  alternatives: [
+    ["Agent-based simulation or replayed real data", "Not used; the spec requires defined abusive actions so truth labels exist and the detector's own rules never define truth."],
+    ["Quota allocation of abusers", "Rejected in favour of probabilities, so persona mix drives counts."],
+    ["Keep the harsher 3.0 simulator", "Owner decision D1: set aside, data kept untouched, stress worlds keep the behaviour."]
+  ],
+  tech: ["numpy Generator/PCG64", "pandas 3", "pyarrow (Parquet)", "PyYAML", "hashlib"],
+  questions: [
+    ["Why does turning abuse off produce byte-identical honest data, and what would break that?", "Honest events are drawn first on their own keyed RNG streams and reserve their units; abuse uses only unreserved units and its own streams. Numbering return lines by request time rather than event kind (AM-21) keeps identifiers stable. Adding a draw to an honest stage, or reordering draws, breaks it and shows up as a changed world hash."],
+    ["What made the first worlds too easy, and how was it fixed?", "Three tells: ring claims had their own Gamma delay while honest claims were uniform 0 to 10 days, so any claim after day 10 was a ring claim; ring orders were single-line single-unit; honest lines were numbered before abusive lines. AM-19 to AM-21 and AM-29 gave every claim one timing law, ordinary baskets and time-ordered numbering."],
+    ["Where is a campaign order visible?", "Only in the private `order_truth` table. The operational tables show an ordinary order. That is why serving can never recover ring membership from the order itself and must infer it from shared identifiers and claim timing."]
+  ]
+},
+{ id: "rng", lane: "offline", name: "Keyed RNG and hash locks", tag: "determinism",
+  files: "src/arai/rng.py · src/arai/generator/world.py (_code_sha256) · src/arai/settings.py (config_sha256)",
+  what: [
+    "`stream(seed, entity, purpose)` returns a NumPy PCG64 generator seeded from the first 128 bits of SHA-256 of the string seed|entity|purpose. `token()` derives opaque 12-hex-character id suffixes from the same digest; `keyed_uniform()` gives one draw without a generator.",
+    "Every random decision in the generator is keyed to an entity and a purpose, for example a customer and 'solo:temporary_use:timing' or a ring and 'campaign'. A phase can never advance another phase's stream.",
+    "Three other fixed streams exist: the paired bootstrap uses PCG64(20260926); review ties are broken by SHA-256 of 'review-tie-v02|world|customer'; every sklearn estimator uses `random_state = 20260925`."
+  ],
+  decisions: [
+    ["Per-entity, per-purpose streams instead of one global seed", "A global seed couples phases: adding one draw anywhere changes everything after it. Keyed streams let abuse-off and earlier snapshots replay exactly and let new behaviour be added on a new stream without moving existing worlds.", "GEN-AC-03"],
+    ["Hash-derived identifiers", "Ids carry no order, layer or persona information, so a model cannot learn from the id itself.", ""],
+    ["Code hashes in every manifest and bundle", "Worlds record the generator code hash; bundles record the hash of the five scoring files. Reproducibility is proven, not assumed.", "AM-33, AM-43"]
+  ],
+  gotchas: [
+    "Renaming a stream purpose or reordering draws inside one stage changes the world. The code hash catches it, but only after the fact.",
+    "Two separate hash locks exist and they protect different things: generator files protect worlds; `features.py`, `dataset.py`, `modeling.py`, `bundles.py`, `ranking.py` protect the active bundle (`bundles.CODE_FILES`). Editing either set is a new experiment.",
+    "CRLF is normalised to LF before hashing scoring code, so a Windows checkout and a Linux container agree."
+  ],
+  alternatives: [
+    ["`numpy.random.SeedSequence.spawn`", "Deterministic but order-dependent; a new child shifts later children."],
+    ["Store full RNG state per world", "Heavier and still order-coupled."]
+  ],
+  tech: ["numpy PCG64", "hashlib SHA-256"],
+  questions: [
+    ["How can `arai snapshot` reproduce the same world at an earlier cutoff eleven times without the generator changing?", "Replay reruns the builder stages up to the abuse stage for the seed; all streams are keyed, so the same planned timelines come back. Settlement is then re-run at the earlier cutoff and a prefix check proves every earlier row exists later with only time-moving fields changed (AM-68)."],
+    ["What exactly does the bundle's `code_sha256` cover, and what happens when it drifts?", "The five scoring files in `CODE_FILES`, CRLF-normalised. At runtime `code_differs()` makes every new run carry a warning; `arai publish` refuses unless the current code reproduces the frozen training features value for value."],
+    ["Why are there two hashes in a bundle, `code_sha256` and `training_code_sha256`?", "One is the code that built the bundle, the other the code at training time; AM-43 added the second so a bundle built later from the same experiment can show the two agree, which closes a circularity the principal review found."]
+  ]
+},
+{ id: "contract", lane: "offline", name: "Data contract and validation", tag: "7 tables, 30 rules",
+  files: "src/arai/validation.py · src/arai/contract.py · src/arai/operational.py · contracts/data-schema.yaml, manifest.schema.json",
+  what: [
+    "The operational contract is seven tables: customer_master, sku_master, reason_code, sales_order, sales_order_line, return_order, return_order_line, plus a manifest. `validate_world` checks a directory in layers and stops at the first failing layer: manifest schema and hashes (M001 to M004), size limits of 500,000,000 bytes and 2,000,000 rows (L001), columns (S001/S002), types and enums (T001 to T004), keys (K001), codebook and catalog (G001/G002), foreign keys and ownership (F001 to F003), chronology (C001 to C003), money within 0.005 (A001/A002), quantity (Q001) and return rules (R001 to R003).",
+    "Any violation rejects the whole snapshot. Nothing is repaired. The same function runs after `arai generate` (exit 1 on rejection) and inside `POST /datasets` in the API.",
+    "`contract.py` reads the numbers the specification fixes (eligibility minimum of 3 mature lines, budgets .05/.01/.10, bootstrap settings, gate segments, reason groups, retired seeds) from YAML once, so code and specification cannot drift."
+  ],
+  decisions: [
+    ["Reject, never clean", "A cleaned snapshot is a different population from the one the analyst thinks was scored. Rejections come back with rule id, table, row key and count so the uploader can fix the source.", "VAL-AC"],
+    ["Unknown columns and unexpected files are violations", "That is how private truth is kept from entering serving through an upload.", "S001, M003"],
+    ["Fixed numbers come from the contract YAML", "The principal review found code constants that could diverge from the spec (item B2).", "AM-44"],
+    ["World id carried in customer ids", "A row from W5401 under a manifest for W9999 is rejected (M004), so snapshots of different worlds are never mixed.", "AM-65"]
+  ],
+  gotchas: [
+    "The real 500 MB / 2M-row limits have no fixture; tests lower the limit (API-AC-02, TEST-AC-03 partial).",
+    "A cutoff more than a day in the future is M001. An empty or malformed CSV is a validation error, not a 500.",
+    "Free-text reason fields are marked evidence-only in the codebook and are never read by features or scoring."
+  ],
+  alternatives: [
+    ["pandera or Great Expectations", "Heavier dependencies; the contract needed cross-table and chronology rules with stable rule ids for the API."],
+    ["JSON Schema per row", "Used only for the manifest (Draft 2020-12); row-level checks are pandas."]
+  ],
+  tech: ["jsonschema", "pandas", "PyYAML"],
+  questions: [
+    ["Why is validation synchronous in the upload request while scoring is asynchronous?", "A rejected snapshot must answer 422 with the violations immediately, and it is cheap; scoring takes minutes and runs in the worker. The upload runs in a threadpool so the event loop stays free."],
+    ["What stops someone uploading the truth tables alongside the seven operational tables?", "The manifest must list exactly the expected file set (M003) and every table only its contract columns (S001); the multipart upload also accepts exactly manifest plus seven named parts, each once."],
+    ["Where does the number 3 in 'three mature sale lines' live?", "In the contract YAML read by `contract.py`; both features (eligibility) and serving read it from there, never as a literal."]
+  ]
+},
+{ id: "features", lane: "offline", name: "Feature engineering and evidence", tag: "43 features",
+  files: "src/arai/features.py (hash-locked) · contracts/features.yaml 2.1 · reason-groups.yaml",
+  what: [
+    "`compute_features(tables, cutoff, reference)` reads only the seven operational tables and returns one row per customer: the 43 ordered model features (order owned by features.yaml), two evidence-only link measures (`max_identifier_fanout`, `supported_neighbor_count`), support columns and `eligible = mature_sale_lines >= 3`. The first 17 features are contract 1.4 unchanged; 18 to 43 were added in experiment 2.",
+    "Families: volume and rates (`raw_return_rate`, a two-level self-excluded shrunk expectation with prior 20 over category, style and SKU, `residual_z`), composition shares, timing (`late_window_share`, `late_return_lines`, item ratios), claim context (`claim_excess_z`, densest fortnight, whole-order share) and `coordinated_claim_share` (a supported neighbour claimed on the same style within seven days).",
+    "The same module builds the identifier graph (edges need two or more shared identifier types; values shared by more than 25 accounts are dropped), style and SKU evidence (quality when damage share is at least .30; targeting when at least three linked claimants hold at least .075 of claims) and the report-only wardrobing indicator."
+  ],
+  decisions: [
+    ["Link structure is evidence, never a model input", "With raw link features every candidate failed the household gate leg in the dry run: households are the main honest source of supported links. The model sees links only through what linked accounts do.", "AM-26"],
+    ["The customer is excluded from every peer statistic", "A heavy returner must not raise the expectation they are compared with. Zero-denominator shares are null, not 0.", ""],
+    ["Features and labels share one cutoff", "This is retrospective triage of a closed year, not a forecast. The principal review (A5) asked for this to be stated plainly.", ""],
+    ["Wardrobing indicator rebuilt on supported late returns", "A late return of occasion wear reaches a band only when what the customer returned supports it. An indicator with no timing at all was right about one time in ten; the previous timing-only version was right 13.5% of the time on the harsh simulator.", "AM-28, AM-52"],
+    ["One frozen statistic only", "`Reference.category_rate` is the sole training-time number carried into serving, and only as a fallback for a category with no peers. Everything else is recomputed from the scored snapshot.", "AM-43"]
+  ],
+  gotchas: [
+    "Hash-locked file: an edit makes every new run warn and publishing refuse. FEAT-AC-04 (a graph failure path distinct from an empty graph) stays partial for that reason.",
+    "Peer rates come from the uploaded snapshot itself, so a partial population (one region, one month of new accounts) changes every expectation.",
+    "Training aborts if any training world needed the category fallback; `_expected` raises if the fallback is needed and no reference is given.",
+    "`verify_feature_code` must reproduce training world 0 value for value before publication."
+  ],
+  alternatives: [
+    ["SHAP-style contributions for explanation", "Serving instead re-scores with a feature family set to its training median (see Attribution)."],
+    ["Graph embeddings or community features in the model", "Rejected: structure encodes households."],
+    ["Learned expectation models (per-SKU regressions)", "A shrunk hierarchical mean is auditable and needs no fit."]
+  ],
+  tech: ["pandas", "numpy", "PyYAML", "itertools.combinations (graph without networkx)"],
+  questions: [
+    ["Why does the model have 43 features but the UI shows 45 measures for links?", "Two link measures are evidence shown to the analyst and are never inputs (AM-26). The dry run showed raw structure made the boosted model review honest households at .063 against .042 for the rule."],
+    ["How does the expectation for a customer's returns avoid being influenced by that customer?", "Two-level shrinkage with prior 20 from category to style to SKU, computed with the customer's own lines excluded, and `residual_z` scaled by the pooled variance. A heavy returner cannot inflate their own baseline."],
+    ["What does `verify_feature_code` prove, and when does it run?", "That the installed `features.py` and contract reproduce the frozen features of training world 0 exactly. It runs at the start of `arai publish`, which refuses otherwise, so a bundle is never published by code that computes something different from what the model was trained on."]
+  ]
+},
+{ id: "dataset", lane: "offline", name: "Training dataset, labels and weights", tag: "freeze, then join truth",
+  files: "src/arai/dataset.py (hash-locked) · data/<exp>/artifacts/features/<world>/",
+  what: [
+    "`reference_from_worlds` fits the category fallback on the ten training worlds. `build_features` freezes features, styles, SKUs, wardrobing and edges as Parquet per world, with `meta.json` holding the features hash, the manifest hash and the reference.",
+    "`labelled()` joins `y_abuse` from the private `customer_truth` only after features are frozen, and derives two private training-weight flags: `repeat_genuine_claimant` (honest, eligible, two or more genuinely failed units) and `one_genuine_failure` (exactly one).",
+    "`verify_truth` checks the private manifest records the same operational manifest hash and that every truth file hashes as recorded, so labels are never joined to a partially regenerated world."
+  ],
+  decisions: [
+    ["Freeze features before any label is seen", "Features are computed from operational tables only; labels enter through one function on the training path. Nothing on the inference path opens the private root.", "TRAIN-AC"],
+    ["Honest-group training weights", "Candidates may up-weight honest members of a gate segment during training. The weight uses truth in training only, like the label, and is not needed to score.", "AM-48"],
+    ["Features hash per world in the training config", "Lets later steps prove the same features were used.", "AM-43"]
+  ],
+  gotchas: [
+    "The weights need simulation truth (which failures were genuine). Real data has no such label. This is disclosed in every report and is open decision D7.",
+    "`training_weights` raises if a weight group is also a feature, to keep truth out of inputs by construction."
+  ],
+  alternatives: [
+    ["Unweighted training only", "Experiment 1 and the unweighted candidates: higher precision, but reviews honest repeat claimants more than the rule."],
+    ["Proxy weights from observable features", "Not tried; it would be the honest version of AM-48 for real data."]
+  ],
+  tech: ["pandas", "pyarrow"],
+  questions: [
+    ["Why are the weights disclosed as a limitation rather than a method detail?", "Because they use ground truth about which delivery failures were genuine, which a retailer does not have. Removing them or replacing them with observable proxies is a new experiment on fresh seeds."],
+    ["What stops a label leaking into a feature?", "Features are frozen from the operational tables and hashed before `labelled()` runs; the private root is opened only in `load_world`/`labelled`; `training_weights` refuses a weight group that is also a feature; serving imports no offline module."],
+    ["What does `verify_truth` protect against?", "Joining labels from a truth folder written by a different generation of the same seed. It checks the private manifest's recorded operational hash and each truth file hash."]
+  ]
+},
+{ id: "modeling", lane: "offline", name: "Model candidates", tag: "9 registered, 2 references",
+  files: "src/arai/modeling.py (hash-locked) · contracts/experiment.yaml 4.0",
+  what: [
+    "Nine candidates are registered in the contract before any world exists: `logreg_c1`; `hgb_leaf15` (HistGradientBoosting, lr .05, 200 iterations, 15 leaves, min 50 per leaf, l2 1, no early stopping); the same trees with repeat-claimant weights 4, 6, 8; `iforest_256` (IsolationForest, 300 trees, 256 samples); and three with weights on both honest groups (6/2, 6/3, 8/3). All use `random_state 20260925`. Experiment 4 selected `hgb_leaf15_w6_s3`.",
+    "Pipeline: `FeatureUnion(SimpleImputer(median), MissingIndicator(all))` giving 86 columns, `StandardScaler` for logistic regression only, then the estimator. Scores are `decision_function`, or `-score_samples` for the isolation forest.",
+    "Out-of-fold scoring uses five folds grouped by world (consecutive pairs of the ten sorted training worlds); the whole pipeline refits per fold; the final estimator fits once on all ten. Two report-only references are fitted beside the candidates and can never be selected: a volume-only logistic regression and the five-rule analyst rulebook."
+  ],
+  decisions: [
+    ["No hyperparameter search", "Candidates are fixed in the contract before worlds exist; weights were chosen on earlier experiments' training worlds. The ceiling is signal, not tuning: one deceptive claim looks like one genuine failure.", "AM-47, AM-53"],
+    ["One missingness indicator per feature", "Null means 'no denominator', which is information; the imputer alone would hide it.", "consolidation default"],
+    ["Unsupervised comparison kept", "The isolation forest is the required supervised-versus-unsupervised comparison; it did not beat the rule (.544 in-sample on the dry run).", "D-002"],
+    ["Reject on any warning", "A ConvergenceWarning or a non-finite score marks the candidate rejected rather than silently kept.", ""]
+  ],
+  gotchas: [
+    "`modeling.py` docstrings still say 'five candidates'; the contract registers nine.",
+    "`fold_map` hard-requires exactly ten training worlds.",
+    "Isolation-forest reference scores are in-sample, so its percentiles are optimistic; supervised references are out of fold.",
+    "`hgb_leaf31` existed in earlier experiments and tied with leaf15; the learning curve is flat after two worlds."
+  ],
+  alternatives: [
+    ["XGBoost / LightGBM / CatBoost", "Not tried: extra native dependencies, not skops-serialisable with an exact allow-list, and no evidence the ceiling is model capacity."],
+    ["Probability calibration and cost-sensitive thresholds", "Not needed: the product is a ranked queue at a fixed budget; the score is served as a percentile, not a probability."],
+    ["A per-abuse-type model", "Excluded by scope: the overall model does not predict abuse types separately."]
+  ],
+  tech: ["scikit-learn 1.9 (HistGradientBoostingClassifier, LogisticRegression, IsolationForest, SimpleImputer, MissingIndicator, FeatureUnion, StandardScaler)", "skops.io.dump", "numpy", "pandas"],
+  questions: [
+    ["Why group folds by world rather than by customer?", "Peer statistics are computed within a world, so customers of one world share information; splitting a world across folds would leak population context between train and score."],
+    ["Why was the selected candidate the weighted one rather than the best-precision one?", "The best unweighted candidate reached .770 out of fold but reviewed honest repeat claimants more often than the rule, failing that gate leg. The gate is strict; precision is the tiebreak only among candidates that pass."],
+    ["What does a non-finite score do in training and in serving?", "In training the candidate is rejected. In serving `bundles.raw_scores` raises and the run fails with `scoring_failed`; nothing is clipped."]
+  ]
+},
+{ id: "evaluation", lane: "offline", name: "Evaluation and the five-leg gate", tag: "precision at 5%",
+  files: "src/arai/evaluation.py · src/arai/ranking.py (hash-locked) · src/arai/selection.py",
+  what: [
+    "Per world, the review set is `k = min(N, ceil(0.05 N))` eligible customers ranked by score, ties broken by a per-world hash. Counts are pooled across worlds, then precision, recall, recall per action type and ring membership, and for each honest segment its size, selected count and false-positive rate. A paired whole-world bootstrap (1000 reps) gives percentile intervals, reported and never used as a test.",
+    "Five honest segments make the gate legs: legitimate heavy returners (raw rate at or above the p90 of all eligible), defective-product buyers, benign households (actually shared an identifier), repeat genuine claimants (two or more genuinely failed units), and customers with exactly one genuine failure.",
+    "A candidate passes when its precision is strictly above the raw-return-rate rule and, for each of the five segments, its false-positive rate is no higher than the rule's. Validation needs at least 200 members per segment; a segment with none makes the result unverifiable."
+  ],
+  decisions: [
+    ["A fixed review budget rather than AUC", "The analyst has capacity for 5% of eligible customers; the metric is what happens inside that budget, with 1% and 10% as sensitivity checks.", "scope agreement"],
+    ["Legs protect groups the rule treats fairly", "The principal review found 73% of the model's false positives were honest repeat claimants; a fourth leg (two or more failures) was added in experiment 2 and a fifth (exactly one) in experiment 4 so the protection cannot be paid for by the next group.", "AM-46, AM-53"],
+    ["Point estimates, not intervals, decide the gate", "Interval-based gates were considered and declined; intervals are reported beside the decision.", ""],
+    ["A whole-parcel claim is one opportunity", "Counting only the first line left positive customers with zero counted actions.", "AM-34"]
+  ],
+  gotchas: [
+    "The heavy-returner leg cannot fail by construction: the rule ranks by the same quantity, so every rule false positive is a heavy returner. Disclosed in the report.",
+    "About 9 to 10% of abusers have fewer than three mature lines and are never ranked; `coverage()` reports it.",
+    "Demo and fixture worlds raise if put in a scorecard.",
+    "The repeat-claimant leg passed on validation and test with little margin and failed on training worlds out of fold and on pooled stress worlds (open decision D9)."
+  ],
+  alternatives: [
+    ["PR-AUC or cost curves", "Rejected for a budgeted queue."],
+    ["Statistical-significance gates", "Declined; the bootstrap describes uncertainty only."]
+  ],
+  tech: ["numpy", "pandas", "hashlib"],
+  questions: [
+    ["Why is precision strictly greater than the rule required, but false-positive rates only not higher?", "Precision is the headline the product claims; the legs are protections, where matching the rule is acceptable. A candidate that is better overall but worse for one honest group is refused."],
+    ["Why does the review-set tie-break use a hash rather than the row order?", "Row order would make selection depend on file order and leak id order; the hash is deterministic across runs and used identically in serving, so offline and served queues agree."],
+    ["How was the 0.75 to 0.85 development target handled across experiments?", "Set as a calibrated difficulty target (AM-08), not met in experiment 1 (.694), closed as a property of the simulation (AM-41), reopened by the owner (AM-45), and met for the first time on test worlds in experiment 4 (.766). It is still formally open."]
+  ]
+},
+{ id: "selection", lane: "offline", name: "Selection, sealed test and enforced order", tag: "runs once",
+  files: "src/arai/selection.py · src/arai/experiment.py · src/arai/cli.py",
+  what: [
+    "Order: `generate` (training, stress, demo seeds), `train`, `dry-run`, `ablation`, `stress`, `generate` validation seeds, `select`, `generate` test seeds, `test`, `publish`. Every step from train onward refuses if the experiment on disk was recorded under a different experiment.yaml hash: an earlier experiment is a closed record worked on at its own commit.",
+    "`train` refuses once any validation or test world exists; `select` requires a recorded dry run, refuses if a selection exists, requires every validation manifest to be newer than the dry run and to share the training worlds' generator hashes, and scores with frozen models only. `choose()` picks the passing candidate with the highest precision, then smaller worst-segment false-positive rate, then lower ordinal; with no pass the result is `no_selected_model` and the baseline fallback applies.",
+    "`test` runs once: it verifies the selected model's hash against the selection record, requires test worlds generated after the freeze, writes passed, failed or unverifiable, and never switches to a runner-up. Every record is written atomically with commit, dirty flag, code, lock and world-manifest hashes."
+  ],
+  decisions: [
+    ["Order enforced in code, not by procedure", "A pre-validation review asked how anyone could know the test worlds were untouched; mtime and hash checks plus refusals answer it.", "AM-33"],
+    ["A gate dry run on out-of-fold training scores before any validation world exists", "So the gate rule could be rehearsed and difficulty calibrated without touching sealed data.", "AM-11"],
+    ["Difficulty calibration with named levers only", "Action-rate Beta, address-multiplier dispersion and genuine claim rates may move; any other lever is refused by the dry-run command.", "AM-08, AM-30"],
+    ["Report-only references", "The analyst rulebook and a volume-only model are shown on the scorecard but can never be selected.", "AM-09"]
+  ],
+  gotchas: [
+    "Never rerun a final test and never regenerate a world of a finished experiment; the commands refuse, but a `--overwrite` exists for generate.",
+    "If `test` is interrupted after writing `test.json`, a rerun only completes the record.",
+    "The analyst rulebook thresholds (training p90s) are written to `references/analyst_rulebook/thresholds.json`, which serving never loads; serving recomputes `rules_fired` from the bundle's quantiles.",
+    "Publishing on a pass into a new folder (AM-54) was the implementer's reading of the owner's instruction and still awaits confirmation (D8)."
+  ],
+  alternatives: [
+    ["MLflow or a model registry", "Not used; the experiment folder with hashed, atomically written records is the registry."],
+    ["Cross-validated selection with a held-out test at the end only", "Chosen variant: fixed validation worlds for selection and sealed test worlds that are generated only after the freeze."]
+  ],
+  tech: ["Python stdlib (os.replace, hashlib, subprocess for git)", "pandas"],
+  questions: [
+    ["What happens if no candidate passes the gate?", "`selection.json` records `no_selected_model`; `test` refuses; `publish` builds only the baseline bundle and the active pointer says why. The product then runs in baseline-fallback mode, visible in the UI banner and health."],
+    ["How does `select` know the validation worlds were not generated before the dry run?", "It compares each validation manifest's mtime to the dry run's `recorded_at` and requires equal generator code, config and catalog hashes to the training worlds."],
+    ["Why can `ablation` and `stress` run at any time while `train` cannot?", "They read only training and stress worlds with frozen estimators and select nothing; `train` would be contaminated by the existence of validation or test worlds."]
+  ]
+},
+{ id: "ablation", lane: "offline", name: "Ablation and stress", tag: "what the result depends on",
+  files: "src/arai/ablation.py · experiment.stress · stress seeds 5501 to 5511",
+  what: [
+    "`ablate` refits out-of-fold scores of a candidate with feature groups removed: all 43, the first 17, without `late_return_lines`, without the 10 timing features, without the 20 claim features, without both. `honest_groups` reports the review rate of each honest group under model and rule. `stress` scores the frozen estimators on eleven stress worlds, each varying one simulator mechanism: propensity 1.2 and 0.8, defects doubled, households doubled, action rate halved and doubled, all multipliers 1, the harsh timing changes (5508 to 5510) and the harsh simulator in full (5511).",
+    "Experiment 4 results: .755 with all features, .609 without claims, .569 without timing, .347 without both, against .234 for the rule. On stress worlds where honest customers return late the frozen model falls to .348 to .460; W5511 has no passing candidate. On the other stress worlds precision ranges .633 to .877 with the action rate."
+  ],
+  decisions: [
+    ["Disclose dependence wherever the result is presented", "The principal review (A2, A3) showed the headline depends on two simulated laws: claim timing and the action rate. The report and the evaluation page lead with this.", "AM-31, AM-40"],
+    ["Quote the gap, not the level", "The frozen model ranges from .523 to .846 with the simulated action rate; the ordering and the gap to the rule travel, no single percentage does.", "AM-41, AM-45"]
+  ],
+  gotchas: [
+    "The claim and timing family lists are duplicated in serving (`attribution.py`) because serving imports no offline code; a test keeps them equal.",
+    "A model trained on the generous simulator does not carry to the harsh one; experiment 3, trained on it, reached .548. What to claim about robustness is open decision D10."
+  ],
+  alternatives: [
+    ["Permutation importance or SHAP", "Ablation by refit answers the owner's question (what happens without this family) directly and matches the serving attribution."]
+  ],
+  tech: ["scikit-learn", "pandas"],
+  questions: [
+    ["Which single feature family matters most, and why is that a risk?", "Timing: without the ten timing features precision falls from .755 to .569. The risk is that the timing law is a simulator choice; on worlds where honest customers return late the model falls to .35 to .46."],
+    ["What does W5511 show?", "The harsh simulator in full: no candidate passes the gate there. It is the clearest statement that the level belongs to the simulator."],
+    ["Why run stress on frozen estimators rather than retraining?", "The question is what the published model does when behaviour shifts, which is the deployment question; retraining would answer a different one and would need fresh seeds."]
+  ]
+},
+{ id: "bundles", lane: "offline", name: "Model bundles and publishing", tag: "skops, content-addressed",
+  files: "src/arai/bundles.py (hash-locked) · src/arai/publishing.py · artifacts/bundles/<id>/ · artifacts/active/active.json",
+  what: [
+    "A bundle folder holds `bundle.json` (kind, candidate, family, adapter, feature order, category reference, params, preprocessing, score label, feature quantiles, full provenance, library versions, reference count and logical hash, model hash), `files.json` (SHA-256 of every file), `reference_scores.parquet` and, for model bundles, `model.skops`. The id is `m-` or `b-` plus the first 24 hex characters of the SHA-256 of the canonical manifest, so a bundle is content-addressed and immutable: staged, verified, renamed into place, never rewritten.",
+    "`load_bundle` refuses on id, schema, file hash, estimator hash, reference hash or count mismatch, on a scikit-learn or skops version mismatch, on a feature order different from the installed contract, and on any serialised type outside an exact allow-list (`numpy.dtype`, `FeatureUnion`, the HistGradientBoosting `TreePredictor`, `sklearn.tree._tree.Tree`).",
+    "`publish` first proves the current feature code reproduces training world 0, builds the baseline bundle (score `raw_return_rate`, no estimator), builds the model bundle only if the final test passed, writes `published/experiment.json` and the demo world's `truth.parquet`, and updates the versioned, atomically written active pointer last, appending to `history.jsonl`."
+  ],
+  decisions: [
+    ["skops with an exact type allow-list instead of pickle", "A pickle executes code on load. A prefix-based allow-list was tried and a hostile model file passed it; the list is now exact type names, and bundles are integrity-checked, not signed, so the artifact root is operator-only.", "AM-35"],
+    ["Model id excludes itself from the manifest", "Avoids circular metadata; selection and test records are stored separately from the hash.", "consolidation default"],
+    ["Percentile against training reference scores, labelled as such", "The served risk score is 100 times the rank of the raw score among sorted training scores, never a probability.", "AM-10"],
+    ["Active pointer switches last", "A report is written before serving points at the new bundle, so there is never a bundle without its published report.", "AM-43"]
+  ],
+  gotchas: [
+    "`resolve_active` raises on a corrupt model and never falls back to the baseline silently.",
+    "A lock-file hash mismatch only warns; a scikit-learn or skops version change refuses to load, so an upgrade needs republishing.",
+    "The reference parquet's logical hash is over the sorted float64 values, so Parquet compression differences do not matter.",
+    "Bundles are files on the artifact root; the runtime reads nothing from S3. S3 is transfer and backup only."
+  ],
+  alternatives: [
+    ["joblib/pickle", "Rejected on safety."],
+    ["ONNX", "Would lose the exact sklearn pipeline and skops provenance."],
+    ["MLflow model registry", "Not needed for one experiment at a time; would add a service."]
+  ],
+  tech: ["skops (get_untrusted_types, load, dump)", "scikit-learn", "pyarrow", "hashlib"],
+  questions: [
+    ["Why is the allow-list exact type names and not a module prefix?", "A hostile skops file with a type under an allowed prefix loaded during review; AM-35 made the list exact so any new type, even from sklearn, refuses until deliberately added."],
+    ["What does the active pointer do when the final test failed?", "`publish` builds only the baseline bundle and the pointer records `not_completed` or `no_selected_model`; health reports `promoted_model_ready = false` and `model_kind = baseline_fallback`, and the UI shows the fallback banner."],
+    ["Why can the same model not just be re-saved to the active folder when sklearn is upgraded?", "The bundle records sklearn and skops versions and `load_bundle` refuses a mismatch; a new version means re-running publish from the same experiment, which also re-proves the feature code."]
+  ]
+},
+{ id: "snapshots", lane: "offline", name: "Monthly snapshots of a world", tag: "customer history",
+  files: "src/arai/snapshots.py · worlds/W5401.as-of-<date>/ · RUNBOOK 4.1 · scripts/history_demo.py",
+  what: [
+    "`arai snapshot W5401 --as-of 2026-08-09 ...` replays the generator stages for the seed, re-settles the same planned timelines at an earlier cutoff (fulfilment, return settlement, return tables), drops customers who signed up after it, marks actions not yet visible as `after_snapshot_cutoff`, and writes `worlds/W5401.as-of-<date>` with `manifest.world_id` still W5401.",
+    "`prefix_differences` proves the prefix property: every earlier row exists in the later snapshot and only time-moving fields differ (line status and dates, refunds, receipt; `return_channel` may move only away from not_applicable). A failing snapshot is deleted.",
+    "The demo registers twelve monthly snapshots from October 2025 to September 2026, so a customer's queue history, earlier notes and decisions follow them month to month."
+  ],
+  decisions: [
+    ["A world is one population; a dataset is one snapshot of it", "Before this, every monthly export started with no notes or decisions. A customer keeps their id in every snapshot of their world and different worlds are never linked.", "AM-68"],
+    ["Generator untouched", "Snapshots re-run the existing stages, so world hashes stay byte-identical and no new experiment is needed.", ""]
+  ],
+  gotchas: [
+    "Works only for default `W<seed>` worlds.",
+    "Rewriting identical data keeps the old manifests so a registered snapshot keeps its dataset id; dataset ids hash the manifest, which can differ across operating systems through line endings.",
+    "Truth applies to one cutoff only; evaluation curves on another snapshot of the same world answer 409."
+  ],
+  alternatives: [
+    ["Generate a new world per month", "Would break customer identity across months."],
+    ["Filter the final tables by date", "Would not re-settle statuses (a return refunded in September was pending in July)."]
+  ],
+  tech: ["generator stages re-used", "pandas"],
+  questions: [
+    ["Why can a customer leave the queue from one month to the next without being cleared?", "The budget is a fixed 5% of eligible customers scored per snapshot; nothing carries between snapshots' scores, so a customer overtaken by others leaves the queue. The UI says so rather than calling them cleared."],
+    ["How do you know the July snapshot is a prefix of the September one?", "`prefix_differences` checks every July row exists in September and only time-moving fields differ; the generator stages are keyed-RNG replays so the planned timelines are identical."],
+    ["The first snapshot had an empty queue. Why?", "In October 2025 no customer had three mature sale lines yet, so none was eligible; a budget of 5% of zero is zero."]
+  ]
+},
+
+// ---------------- SERVING ----------------
+{ id: "api", lane: "serving", name: "FastAPI application and API contract", tag: "/api/v1, contract 2.0.0",
+  files: "src/arai/service/api.py · views.py · final-spec/contracts/openapi.yaml",
+  what: [
+    "`create_app` builds one FastAPI app with an `APIRouter(prefix='/api/v1')` whose every route passes through `authorize`. The lifespan migrates the database and syncs the active bundle; in the local profile it also reconciles and starts the worker thread in-process. A middleware assigns a request id, refuses NUL bytes, enforces the shared HTTP Basic login on the vm profile, turns unhandled exceptions into a safe 500 with the request id, and adds security headers plus `Cache-Control: no-store` on `/api/`.",
+    "Route families: health and the contract; auth (`dev-users`, `dev-login`, `login`, `callback`, `logout`, `me`); admin (users, disable, enable, end-sessions, auth-events); datasets (list, register, get, delete); runs (submit, list, get, cancel, score-distribution); customers (list, CSV export, case, reviews list and append); styles; experiments (list, report, curves, truth). The API writes only datasets, run submissions, review rows and auth state: no route trains, promotes, refunds, blocks, or edits or deletes a note.",
+    "Errors share one shape, `{error_code, message, request_id, details[]}`; request models forbid unknown fields; cursors are opaque base64 JSON carrying a context hash and are type-checked per list. The bundled openapi.yaml is normative: FastAPI's generated docs are disabled and `/api/v1/openapi.json` serves the YAML file."
+  ],
+  decisions: [
+    ["Hand-written contract, served verbatim", "The contract is owned by the specification; a test checks the served contract is the bundled one and every route is in it. FastAPI's generated schema would make the code the owner.", "D-004/D-007, API-AC"],
+    ["No destructive capability by design", "GOAL-AC-02: no suspension, refund, LLM verdict or inspection routing exists to be misused.", ""],
+    ["Typed cursors with a context hash", "Forged cursors used to return 500s; a cursor from one list or filter set is refused on another.", "AM-37"],
+    ["Active bundle cached on pointer and bundle mtime and size", "Health cost 267 ms per call when it re-verified the bundle every time.", "serving review"],
+    ["Stable metric codes", "Metric carries code, ranking and slice so the UI never finds a figure by its display text.", "AM-42"]
+  ],
+  gotchas: [
+    "The app reports `version='1.12.0'` while the contract is 2.0.0.",
+    "Every `Store` method opens its own psycopg connection; there is no pool, and `last_seen_at` is written on every authenticated request.",
+    "`run_body` makes several extra round trips per run (memo progress, refunds, snapshot comparison), so list endpoints cost N queries.",
+    "The truth and curves endpoints are the only place labels are served, marked `synthetic_only` and tied to the demo world's cutoff; the critic accepted that they are one join away from the queue."
+  ],
+  alternatives: [
+    ["Flask, Django REST, Litestar", "FastAPI gave pydantic validation and async uploads with little code."],
+    ["Generated OpenAPI", "Rejected so the specification stays the owner."],
+    ["psycopg_pool", "Would remove the per-call connection cost."]
+  ],
+  tech: ["FastAPI", "Starlette", "pydantic", "uvicorn", "python-multipart", "PyYAML"],
+  questions: [
+    ["Which test keeps the API honest to the specification, and what does it check?", "`test_the_served_contract_is_the_bundled_one_and_every_route_is_in_it`: the YAML served at `/api/v1/openapi.json` is the bundled contract and every registered route appears in it; a second walk fails any route with no declared permission."],
+    ["How is a client told why a request failed without leaking internals?", "One error shape with a stable `error_code`, a message, the `request_id` echoed in the `x-request-id` header for log matching, and details with rule ids for validation; unhandled exceptions become `internal_error` with only the id."],
+    ["Why are cursors a context hash rather than an offset?", "A cursor applied to a different list or filter set is refused (422 `BadCursor`) instead of returning the wrong page or a 500; offsets would also drift as runs are added."]
+  ]
+},
+{ id: "auth", lane: "serving", name: "Authentication, sessions and roles", tag: "dev login, OIDC, 4 roles",
+  files: "src/arai/service/auth.py · oidc.py · config.py · migrations 0012, 0013 · docs/design/authentication-and-roles.md",
+  what: [
+    "`authorize()` looks up (method, route) in `ROUTE_PERMISSIONS`; a route without an entry gets 403 (fail closed). Public routes pass; otherwise it resolves the `arai_session` cookie (or a bearer token in oidc mode), requires `X-CSRF-Token` on POST and DELETE, then checks `user.can(permission)`. Four roles: viewer (read), reviewer (read, export, review), approver (adds decide), admin (read, export, manage, administer, and deliberately not review).",
+    "Development login (`AUTH_MODE=dev`): six personas, Asha, Ravi, Meera (reviewer and approver), Arjun (reviewer), Priya (viewer), Admin. Keycloak single sign-on (`AUTH_MODE=oidc`): authorization code with PKCE S256, state and nonce kept ten minutes as hashes in `oidc_logins` and accepted once; the id token verified against the realm's JWKS (RS256/PS256/ES256, issuer, audience, exp, nonce); roles from the `groups` claim through `AUTH_ROLE_MAP`; `ARAI_BOOTSTRAP_ADMINS` for the first admin.",
+    "Sessions are 256-bit random cookies (HttpOnly, SameSite=Lax, Secure on vm) stored only as SHA-256; the CSRF token is derived as SHA-256 of 'csrf:' plus the cookie; idle 60 minutes, maximum 10 hours, judged on the database clock. Every sign-in, sign-out, refusal, export, role change and admin action is an append-only `auth_events` row."
+  ],
+  decisions: [
+    ["Identity from a verified sign-in, never from a field the browser sends", "Before this the reviewer name was free text in local storage: anyone could open a case as Asha and approve it as Ravi. Reviews now store `author_user_id` and the second-reviewer rule compares user ids.", "AM-69"],
+    ["Server session instead of a JWT in the browser", "A server session can be ended at once by an admin; a JWT cannot be revoked before expiry. The browser never sees the identity provider's token.", "AM-70"],
+    ["Admin is not a reviewer", "The operator does not decide cases unless the directory grants both roles explicitly.", "design §3.3"],
+    ["Roles live in Keycloak groups, rewritten at every sign-in", "The company directory stays the one place access is granted; the People screen is read-only for roles and logs a `role_change` when they differ.", "AM-71"],
+    ["Dev login refused on the vm profile unless `AUTH_DEV_ON_VM=1`", "The public demo runs personas behind the shared login (no Keycloak on 2 GB); the guard stays for anyone who does not opt in.", "AM-74"]
+  ],
+  gotchas: [
+    "Whoever holds the shared login on the VM can pick the Admin persona: identity there is a persona, not a person.",
+    "A role removed in Keycloak persists until the session ends (up to 10 hours) unless an admin ends the sessions; `end_sessions` does not stop cached bearer tokens for 60 seconds, only disable does.",
+    "Behind the proxy, HTTP Basic occupies the `Authorization` header, so scripts with bearer tokens must call the API port directly.",
+    "Routes under `/` (the static UI) are not behind the shared login at nginx; only `/api` is checked, inside the app.",
+    "`oidc_problems()` refuses to start oidc without issuer, client id, secret and redirect URI, and requires https unless `OIDC_ALLOW_HTTP`."
+  ],
+  alternatives: [
+    ["JWT in the browser with a refresh token", "Rejected for revocation."],
+    ["Own password store", "Non-goal; ARAI never sees a password."],
+    ["Entra ID, Google Workspace, Okta", "Any OIDC provider works; Keycloak chosen as self-hosted."],
+    ["Authlib", "PyJWT plus httpx was enough for one flow."]
+  ],
+  tech: ["PyJWT[crypto]", "httpx", "secrets, hashlib, hmac", "Keycloak 26.0 (dev profile)"],
+  questions: [
+    ["How does the second-reviewer rule stop one person approving their own case under two names?", "The rule compares `author_user_id` of the latest open with the approver's user id (409 `second_reviewer_required`); two people with the same display name are two users. Rows written before authentication have no user id and fall back to a name comparison, marked unverified."],
+    ["Why does a POST need a CSRF header when the cookie is SameSite=Lax?", "The dataset upload is a multipart form, which browsers may send cross-site under Lax; the header must come from script on the same origin, which the browser only grants to the UI's origin. The token is derived from the session cookie so it is never stored in clear."],
+    ["What does `AUTH_DEV_ON_VM=1` change, and what does it not change?", "It lifts the AM-70 refusal of dev mode on the vm profile so personas can be used behind the shared login. Sessions, CSRF, role checks, the sign-in log and the four-eyes rule are unchanged; only verification of who the person is goes away."]
+  ]
+},
+{ id: "worker", lane: "serving", name: "Worker and job lifecycle", tag: "one worker, Postgres queue",
+  files: "src/arai/service/worker.py · store.py (claim_next_run, STAGES) · migration 0003, 0010",
+  what: [
+    "`run_forever` loops heartbeat, `process_one`, idle wait of 2 seconds, with exponential backoff on an exception (at most 30 seconds). `process_one` claims a run with `UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1)`, re-verifies the bound bundle, reloads the dataset checking each CSV hash against the manifest, and calls `score_snapshot` with a stage callback.",
+    "Stages: queued, validate, features, eligibility, scoring, evidence, publish, done. Each stage change appends to `stage_log`, writes a heartbeat and raises `Cancelled` if a cancel was requested. `finish_run` writes all nine result tables and marks the run succeeded in one transaction, then memos are drafted.",
+    "States: queued to running on claim; running to succeeded, failed (`model_invalid`, `scoring_failed`, `output_missing`) or interrupted (`interrupted` after a crash, `cancelled` at the next stage); queued to interrupted on cancel. Finished runs refuse cancel with 409. Retry is a new run. Startup `reconcile` interrupts only runs this worker identity owns, loads published experiments and truth, imports legacy file runs and removes stale upload folders older than an hour."
+  ],
+  decisions: [
+    ["PostgreSQL as the queue, SKIP LOCKED as the lock", "One worker is the design; a second worker started by accident is harmless.", "STORE-AC-02"],
+    ["Cooperative cancel at stage boundaries", "No thread kill, no partial output; the queue stays consistent.", "AM-63"],
+    ["Reconcile scoped to ownership", "A startup clean-up once deleted another stack's run when two deployments shared one artifact root; now it touches only runs it owns and directories its own database knows.", "AM-36"],
+    ["A failure fails the run, never the worker", "One database error used to kill the thread forever (serving review, major 2).", ""],
+    ["Heartbeat table", "With a separate worker process the API could not otherwise say whether anything was scoring; health shows `worker_seconds_since_seen` and `queue_depth`.", "AM-42, AM-44"]
+  ],
+  gotchas: [
+    "Memos are drafted synchronously after success with a pool of four; the next run waits for them.",
+    "Cancel is only noticed at the next stage; the scoring stage, including five attribution re-scorings, is not interruptible.",
+    "Two deployments must never share one artifact root; do not run `arai local` beside Compose.",
+    "`retry_of` exists in the schema and is never filled."
+  ],
+  alternatives: [
+    ["Celery, RQ, arq", "A broker for one worker was judged unnecessary."],
+    ["LISTEN/NOTIFY", "Would remove the two-second poll."]
+  ],
+  tech: ["threading (local profile) or a separate process (`arai worker`)", "psycopg 3"],
+  questions: [
+    ["What guarantees a succeeded run always has complete results?", "Rows for all nine result tables are COPYed and the status set to succeeded in the same transaction (AM-39). Before 1.7, results were files marked COMPLETE and a cleanup could remove them."],
+    ["How does the API tell a dead worker from an idle one?", "The worker writes a heartbeat row each loop; health reports seconds since seen and queue depth. A crashed worker's running job is marked interrupted by the next start of the same worker id."],
+    ["Why is a run that was scoring when the laptop closed shown as interrupted and not retried automatically?", "Retry is a deliberate new run with a new idempotency key; automatic retry could loop on a bad snapshot or bundle. Reconcile marks it interrupted so the UI can offer Retry."]
+  ]
+},
+{ id: "scoring", lane: "serving", name: "Batch scoring, ranking and review budget", tag: "percentile, top 5%",
+  files: "src/arai/service/scoring.py · src/arai/ranking.py · bundles.raw_scores, percentile",
+  what: [
+    "`score_snapshot` computes features with the bundle's frozen category reference, masks eligibility, gets raw scores through the bundle adapter (raising on a non-finite value), converts them to a training reference percentile clipped to 0 to 100, chooses `k = min(n, ceil(0.05 n))`, ranks by score with the per-world hash tie-break, and ranks the same customers by `raw_return_rate` with the same k so the model-versus-rule comparison (model only, rule only, both) is always available.",
+    "It also derives everything the case page shows: queue position, wardrobing bands, evidence tags (repeat claims, linked claims, late returns, returns above expected, supported links), the basket expectation band of plus or minus two standard deviations, a cleared reason for eligible customers outside the queue, neighbours, communities, attributions, analyst rules fired, style extras, refunds and the timeline.",
+    "A drift report records the share of scores above the training p50/p90/p95/p99 and features whose median leaves the training p10 to p90, and warns when the p95 share leaves 2.5% to 10%, when fewer than 500 customers are eligible, when the category fallback was used or when the scoring code hash differs from the bundle. It describes and never refits."
+  ],
+  decisions: [
+    ["Predict-side only", "Nothing is fitted in serving and no label exists there; the critic measured train/serve skew at zero.", "INF-AC"],
+    ["The rule is always computed beside the model", "The demonstration's thesis is why a single-number rule misranks; the queue can be filtered to model-only, rule-only and both.", "AM-10"],
+    ["Tier anchored to the queue", "HIGH is selected for review; MEDIUM scores 90 or above and not selected; LOW is the rest. The score is a percentile so a fixed cut would be meaningless.", "AM-58"],
+    ["Budget as a share of eligible customers", "So small or new snapshots get a proportionate queue and the first month can legitimately have none.", ""]
+  ],
+  gotchas: [
+    "Fewer than three mature sale lines means ineligible: new accounts are never ranked, and about a tenth of abusers hide there.",
+    "The percentile is against training reference scores; a snapshot from a very different population can put most customers above p95, which the drift warning flags but does not block.",
+    "Under baseline fallback the model rank equals the rule rank, and the UI hides the comparison."
+  ],
+  alternatives: [
+    ["Calibrated probabilities with a threshold", "Rejected: the product is a budgeted queue."],
+    ["Streaming or per-customer scoring", "The features need the whole population for peer statistics; batch is the only honest mode."]
+  ],
+  tech: ["numpy", "pandas", "networkx", "scikit-learn and skops through arai.bundles"],
+  questions: [
+    ["Why is the served risk score 'not a probability', and what is it?", "It is the percentile of the raw model score among the sorted out-of-fold training scores. A 95 means the score is above 95% of training customers, not a 95% chance of abuse. Every screen says so."],
+    ["Why must a snapshot be scored as a whole population?", "Expected return rates, residual z-scores, graph edges and coordinated-claim shares are peer statistics computed within the snapshot; scoring one customer alone would have no peers."],
+    ["What does the drift report compare, and what does it do about drift?", "Score shares above training quantiles and feature medians against the training p10 to p90. It records warnings on the run; it never refits or re-thresholds, because the gate was measured at the published values."]
+  ]
+},
+{ id: "store", lane: "serving", name: "PostgreSQL store, migrations and result tables", tag: "13 migrations, write-once results",
+  files: "src/arai/service/store.py · results.py · migrations/0001 to 0013",
+  what: [
+    "`Store.migrate()` takes a transaction-scoped advisory lock, then applies `migrations/*.sql` in name order, each in its own transaction with the migrations table locked, recording the version. Every state change is one transaction on a fresh psycopg connection. Advisory locks serialise dataset registration per world, run submission per scope and key, and reviews per world and customer. An `idempotency` table returns the original resource for a repeated body and 409 for a different body under the same key.",
+    "Result tables written by `finish_run` with COPY: `run_customers` (typed columns, `evidence_tags TEXT[]`, a `measures JSONB` catch-all, community id), `run_styles`, `run_skus`, `run_neighbors`, `run_timeline`, `run_customer_styles`, `run_communities`, `run_attributions`, `run_style_reasons`; `run_memos` is written afterwards. Published experiments live in `experiments.report JSONB` and `experiment_truth`.",
+    "Tier, gate and workflow-state rules exist twice, as SQL fragments for filtering and as Python for the views, with a test that they agree. The review workflow is a closed state machine under its per-customer lock: open (409 if already open), request_approval, approve and reject (409 if not open or already decided, 409 if the same user opened it)."
+  ],
+  decisions: [
+    ["Everything the API serves is read from PostgreSQL", "Results used to be Parquet files marked COMPLETE; a cleanup incident destroyed another stack's run and succeeded runs could point at missing files. Now rows and status are one transaction and the API opens no data file.", "AM-39, STORE-AC-06"],
+    ["Plain versioned SQL, no ORM", "The schema is small and the queries use COPY, JSONB and advisory locks directly.", "spec 14"],
+    ["Append-only reviews and auth events", "Nothing edits or deletes a note; only the `db-clean` CLI wipes a demo database.", "D-037"],
+    ["Advisory lock around migration", "The API and the worker start together and raced on migrations.", "AM-44"]
+  ],
+  gotchas: [
+    "No down-migrations.",
+    "Write-once results mean older runs have null columns or no rows for later features (communities, attributions, refunds); every view must tolerate it.",
+    "Backups must take the database, the registered snapshots and the bundles as one consistent set; a restore has not been rehearsed (STORE-AC-05 partial).",
+    "JSONB `measures` filters need casts in SQL, for example `(c.measures->>'raw_return_rate')::double precision`."
+  ],
+  alternatives: [
+    ["SQLAlchemy and Alembic", "Judged more machinery than the schema needs."],
+    ["SQLite", "Refused by the specification."],
+    ["Supabase or RDS", "Tried or priced for the VM; see the AWS component."]
+  ],
+  tech: ["PostgreSQL 16", "psycopg[binary] 3 (COPY, Jsonb, dict_row)", "pgserver (embedded, local profile)"],
+  questions: [
+    ["How does the idempotency key behave on a double-click and on a changed body?", "Same scope, key and request hash returns the original resource (the UI reuses one key per intended submission); a different body under the same key is 409 `idempotency_conflict`."],
+    ["Why are tier and workflow rules written twice?", "Filters must run in SQL on `run_customers`, while the case view needs the same rule in Python; duplicating with an equality test avoided shipping the rule as a stored procedure or pulling whole runs into memory."],
+    ["What does a missing migration lock cause in Compose?", "The api and worker containers both run `migrate()` at start; without `pg_advisory_xact_lock` one can fail on a half-applied version or create duplicate rows in `schema_migrations`."]
+  ]
+},
+{ id: "ingest", lane: "serving", name: "Dataset ingest and registration", tag: "POST /datasets",
+  files: "src/arai/service/datasets.py · ingest.py · operational.py · migration 0011",
+  what: [
+    "`POST /datasets` takes a multipart form with exactly `manifest` plus the seven tables, each once; unknown parts or a filename with a path are refused. `register` caps size at 500,000,000 bytes (413), parses the manifest, writes to `datasets/.incoming-<uuid>/operational`, runs `validate_world` (422 with violations), reads typed tables, writes Parquet, derives the id `ds-` plus the first 20 hex of the SHA-256 of the canonical manifest, records it under an advisory lock per world and renames into place.",
+    "Datasets are keyed by world and cutoff (AM-68): another cutoff of a registered world is a new snapshot; the same cutoff with different content is 409 `world_content_differs`; an identical re-upload returns 200 and restores vanished files. DELETE applies only to a dataset with no runs.",
+    "`ingest.py` runs at worker startup only: it loads `experiments/*/published/experiment.json` and the demo world's `truth.parquet` into PostgreSQL and imports pre-1.7 run files once."
+  ],
+  decisions: [
+    ["Storage paths come from the content hash, never from client names", "No laptop paths in artifact keys; a re-upload lands in the same place.", "STORE-AC"],
+    ["Datasets are immutable", "A run always refers to the bytes it scored; the worker re-checks every CSV hash before scoring.", ""],
+    ["Only the artifact root is mounted into serving", "Private truth lives in a sibling folder that no container sees.", "OPS-AC-04"]
+  ],
+  gotchas: [
+    "The dataset id hashes the manifest; line-ending differences between operating systems can give the same data two ids.",
+    "Stale `.incoming-*` folders older than an hour are removed by the worker's reconcile.",
+    "A 500 MB upload needs the proxy to allow it: nginx is set to 520m with request buffering off and a 300 s read timeout; Vercel's 30 s limit was one reason it was dropped."
+  ],
+  alternatives: [
+    ["Presigned S3 upload then register", "Would decouple upload size from the API but the runtime reads only the local artifact root."],
+    ["Streaming validation", "Validation needs whole tables for keys and chronology."]
+  ],
+  tech: ["python-multipart", "pandas", "pyarrow", "jsonschema"],
+  questions: [
+    ["What makes a second upload of the same month idempotent?", "The dataset id is the hash of the canonical manifest; the same world, cutoff and content return 200 with the existing dataset, and files that vanished are restored."],
+    ["Why does registration validate synchronously but score asynchronously?", "Validation is cheap and the uploader needs the violations now; scoring takes minutes, runs in the worker and is tracked by stages."],
+    ["How does the private truth stay out of a Compose deployment?", "Only `data/<exp>/artifacts` is mounted; `private/` is a sibling. Serving config has no truth setting and the validator rejects extra files or columns in an upload."]
+  ]
+},
+{ id: "attribution", lane: "serving", name: "Attribution, communities and analyst rules", tag: "explain without changing the score",
+  files: "src/arai/service/attribution.py · scoring._communities · migrations 0005, 0006 · records/2026-10-16-community-kind-rule-revision.md",
+  what: [
+    "Attribution re-scores each eligible customer once per feature family (claims, timing, expected versus actual, composition, volume) with that family set to the bundle's training median, giving a score without the family, the point delta, whether they would still be in the queue, and up to three primary signals ordered by delta. `rules_fired` reports the five report-only analyst rules (rate p90, two or more claim lines, refund ratio p90, linked claimant, half or more late).",
+    "Communities are connected components of the supported identifier edges (two or more shared identifier types, values shared by more than 25 accounts dropped), built with networkx; a component of thirteen or more members is split by Louvain with a fixed seed, singletons merged into their heaviest neighbour's part. The id is the world plus a hash of the sorted members, so it is stable across runs.",
+    "`community_kind`: with a payment-instrument edge, a ring needs one coordinated claim match, or two or more members selected, or any member with a positive coordinated-claim share; where every edge shares only an address and a device (a household's shape), a ring needs two or more matches or two or more selected. The kind is evidence about the group, not a verdict."
+  ],
+  decisions: [
+    ["Score with the family at typical values, not additive contributions", "Boosted trees do not decompose additively; the honest statement is what the score would be with this family at the training median.", "AM-58"],
+    ["Household-shaped communities need more evidence to be called rings", "The functional review found honest households at addresses where parcels went missing labelled rings.", "AM-66"],
+    ["Analyst rules are report-only", "They show what a rulebook would flag; they never move a score, a rank or a selection.", "AM-09, AM-58"]
+  ],
+  gotchas: [
+    "Attribution costs five extra full re-scorings per run.",
+    "The family lists are copied from the offline ablation module (serving imports no offline code); a test keeps them equal.",
+    "Louvain with a fixed seed is deterministic for a fixed graph only; a changed edge set can re-partition a large component."
+  ],
+  alternatives: [
+    ["SHAP / TreeSHAP", "Would add a dependency and a different explanation semantics from the offline ablation."],
+    ["Leiden or label propagation", "Louvain is in networkx already."]
+  ],
+  tech: ["networkx 3.7 (connected_components, louvain_communities)", "numpy", "pandas"],
+  questions: [
+    ["Why does the case page say 'score without the claim features' rather than 'claims contributed 20 points'?", "Because the model is a gradient-boosted tree ensemble whose output is not a sum of per-feature terms. Re-scoring with a family at typical values is a true counterfactual the analyst can check."],
+    ["What distinguishes a ring from a household in the served data?", "Edge types and behaviour: a shared payment instrument plus any coordinated claim evidence makes a ring; address-and-device-only groups need two or more coordinated matches or two or more members in the queue (AM-66)."],
+    ["Why are community ids stable across monthly runs?", "They hash the sorted member ids with the world prefix, so the same group gets the same id in each snapshot and history can follow it."]
+  ]
+},
+{ id: "memo", lane: "serving", name: "Investigation memos (Anthropic)", tag: "drafts, never verdicts",
+  files: "src/arai/service/memo.py · migration 0009 · env ANTHROPIC_API_KEY, ARAI_MEMO_MODEL",
+  what: [
+    "After `finish_run`, `write_memos` drafts one memo per selected customer with a pool of four threads, calling `claude-opus-5-5` (overridable) through the Anthropic SDK with structured JSON output, medium effort, server-side fallback for declined requests, two retries and a 120 s timeout. The system prompt forbids numbers not present in the case, says suspected and never fraud as fact, states the score is a percentile, and allows no other identifiers.",
+    "Output: summary, key evidence items (statement, panel, value, denominator), alternatives, and a recommended action from ESCALATE, HOLD, WARNING, LOW. A deterministic gate then checks every cited value and denominator is a number in the input, panels and action are valid, lengths are bounded and no other customer id appears.",
+    "Failure never fails the run: after two attempts the memo row is `unavailable` with a reason (`no_api_key`, `declined`, `api_error_<code>`, `api_unreachable`, `not_json`, `gate: ...`). Without a key the SDK is not even imported. The case sends the served case minus reviews, workflow, style names and timeline sentences; other customers appear as 'linked account n'; no free text and no truth."
+  ],
+  decisions: [
+    ["A draft on top of a succeeded run, never part of it", "The scope excludes LLM verdicts (GOAL-AC-02); the memo summarises served evidence and is gated so it cannot introduce a number the case does not contain.", "AM-62"],
+    ["Unavailable by design without a key", "The VM runs with no key; every memo is unavailable and the UI says so rather than hiding the panel.", "AM-74"],
+    ["Privacy by construction", "Only structured served fields leave the system; identifiers of other customers are replaced.", ""]
+  ],
+  gotchas: [
+    "Memos run synchronously in the worker after success; a run with 284 selected customers holds the queue while they draft.",
+    "The memo progress shown in the run strip refreshes only on navigation; nothing polls it.",
+    "The spec's pre-1.0 decision D-039 said no LLM; AM-62 introduced memos as drafts. Know both when asked."
+  ],
+  alternatives: [
+    ["Amazon Bedrock", "Would keep traffic inside AWS; the SDK call is isolated in one module."],
+    ["Template sentences only", "The timeline already renders template sentences; the memo adds synthesis."],
+    ["No memo", "The original scope; still the state on the public VM."]
+  ],
+  tech: ["anthropic Python SDK 1.14+", "concurrent.futures.ThreadPoolExecutor"],
+  questions: [
+    ["How do you stop the memo inventing a figure?", "The structured output requires each evidence item to carry a value and denominator, and the deterministic gate rejects any number not present in the case input and any customer id other than the subject; a failed gate yields `unavailable` with the gate reason."],
+    ["What happens to a run when the API key is missing or the model declines?", "Nothing: `finish_run` already committed. Each memo row becomes `unavailable` with `no_api_key` or `declined`, and the case page shows the reason."],
+    ["Why is the recommended action a draft field and not applied?", "No route can act on it; GOAL-AC-02 forbids suspension or refunds. The analyst's own note and the approver's decision are the only workflow moves."]
+  ]
+},
+
+// ---------------- UI ----------------
+{ id: "ui", lane: "ui", name: "React/Vite workbench", tag: "7 screens, 4 roles",
+  files: "web/src/App.tsx · pages/{Overview,Datasets,CustomerQueue,CustomerCase,Styles,Evaluation,People}.tsx · derive.ts · components/ui.tsx",
+  what: [
+    "A single-page app. On load it calls `GET /api/v1/me`; without a session it shows the sign-in page, listing personas from `dev-users` or, when that answers 404, one 'Sign in with Keycloak' link. Signed in, `Workbench` renders a shell (sidebar, header with the user and roles, run strip, fallback banner, synthetic-data strip) and routes: overview, datasets and runs, customer queue, case, styles and style detail, evaluation, people and access.",
+    "State is two contexts, Session (`me`, `can(permission)`, sign out) and Workspace (health, runs, current run, dataset, experiment, fallback flag). `useLoad` is a small hook with a sequence counter so a stale response never overwrites a newer one. Filters live in the URL. Only the Datasets page polls, every two seconds while a run is queued or running.",
+    "`derive.ts` holds every rule the UI applies itself and states none changes a score or selection: the four-step stepper over eight server stages, cleared heavy-returner wording, grouping by community, slider thresholds, headline pair for a style, INR lakh formatting, the plain-text case summary, and the snapshot-history phrases. Permissions gate controls: upload, score, cancel and remove need manage; CSV export and case summary need export; notes and open need review; approve and reject need decide; People needs administer."
+  ],
+  decisions: [
+    ["Same origin, relative `/api/v1`, `credentials: same-origin`", "The session cookie is SameSite=Lax and CSRF is a header; a cross-origin UI would need SameSite=None and a code change. This is why Vercel was dropped.", "aws-deployment §1"],
+    ["Caveats first on the evaluation page", "Simulated data, precision without timing features, the development target: shown at the top, not the bottom.", "AM-38"],
+    ["Truth appears only on Evaluation", "The walkthrough checks that truth words appear nowhere else; case pages never reveal labels.", "GOAL-AC-01"],
+    ["Idempotency key per intended submission", "A double-click once created two runs; one key is kept and reused on retry.", "frontend review"],
+    ["No charting library", "The curves and distribution are small inline SVG; a dependency was not worth it."]
+  ],
+  gotchas: [
+    "The footer always says the instance uses the development login, even under Keycloak.",
+    "The current experiment is assumed to be the last item of `/experiments`; runs and datasets are capped at five pages of 100.",
+    "Apart from Datasets nothing polls; memo progress refreshes on navigation.",
+    "A 401 anywhere outside `/auth/*` and `/me` fires `arai:signed-out` and returns the browser to sign-in with a return path."
+  ],
+  alternatives: [
+    ["React Query or SWR", "`useLoad` covers the few patterns needed."],
+    ["Next.js", "No server rendering needed; the API is the server."],
+    ["Frontend on Vercel", "Designed in aws-deployment §2.4, dropped in AM-73: 30 s proxy limit breaks uploads, rotating IPs defeat an allowlist, cross-origin cookies."]
+  ],
+  tech: ["React 19.3", "react-router-dom 7.18", "Vite 8.3", "TypeScript 5.9", "Vitest 5 + jsdom + Testing Library", "Node 22 (web/.nvmrc)"],
+  questions: [
+    ["Where does a presentation rule live, and how do you know it changes no score?", "In `derive.ts`, whose header says so; tier, gate outcome and workflow state come from the API, which computes them from stored rows. The UI's own rules are stepper mapping, wording and grouping, each unit-tested."],
+    ["Why does the Evaluation page find metrics by code and not by label?", "Contract 1.3.0 gave every metric code, ranking and slice (AM-42) after the page broke when a label changed; the test suite checks the lookup."],
+    ["How does the UI behave when the worker is down or no model is promoted?", "Health drives it: the run strip shows worker seconds since seen and queue depth; `promoted_model_ready = false` shows the fallback banner and hides the model-versus-rule comparison."]
+  ]
+},
+{ id: "apiclient", lane: "ui", name: "API client and generated types", tag: "contract-first TypeScript",
+  files: "web/src/api.ts · web/src/api-types.ts (generated) · npm run api-types",
+  what: [
+    "`api-types.ts` is generated from final-spec/contracts/openapi.yaml by openapi-typescript and committed. `api.ts` re-exports schema aliases and has one `request<T>()` that builds query strings, maps network failure to `ApiError(0, 'network')`, parses the `{error_code, message, request_id, details}` body, and sends `X-CSRF-Token` from memory on every non-GET.",
+    "About thirty endpoint functions, `queueExportUrl()` (a plain URL so the browser downloads the CSV with its cookie), `allPages()` (stops at fifty pages) and `newKey()` from `crypto.randomUUID()`."
+  ],
+  decisions: [
+    ["Types come from the contract, never hand-written", "The same YAML the server serves verbatim is the source of the client's types.", "API-AC"],
+    ["Error boxes show `error_code` and `request_id`", "So a screenshot can be matched to a server log line.", ""]
+  ],
+  gotchas: [
+    "`npm run build` does not regenerate the types; after an openapi.yaml change someone must run `npm run api-types` or the client lags the contract.",
+    "The CSRF token lives only in memory and is fetched again from `/me` after a reload."
+  ],
+  alternatives: [
+    ["openapi-fetch or orval", "Typed fetch wrappers; a thin hand-written request function was enough."]
+  ],
+  tech: ["openapi-typescript 7.13", "fetch"],
+  questions: [
+    ["How would a contract change reach the browser type-check?", "Edit openapi.yaml, run `npm run api-types`, then `npm run build` (which runs `tsc --noEmit`) fails on any page that uses a removed field."],
+    ["Why is the CSV export a link and not a fetch?", "A link lets the browser send the session cookie and save the file natively; the server logs the export as an `auth_events` row."],
+    ["What does the client do with a 401?", "Outside the auth routes it dispatches a signed-out event and the app returns to the sign-in page, preserving the path to return to."]
+  ]
+},
+
+// ---------------- PLATFORM ----------------
+{ id: "local", lane: "platform", name: "Local runtime and baseline rehearsal", tag: "arai local, port 8000",
+  files: "src/arai/cli.py (local, baseline-rehearsal, db-clean, worker, serve) · RUNBOOK 2",
+  what: [
+    "`uv run arai local` starts embedded PostgreSQL 16 through pgserver with data under `data/EXP-20261005-04/postgres`, builds the app with an in-process worker thread and serves the built UI from `web/dist`, all on 127.0.0.1:8000. Without `web/dist` it runs as API only.",
+    "`arai baseline-rehearsal` is a second isolated instance on port 8011 with its own database and a fixture tracked under `rehearsal/baseline`, serving only the return-rate rule for the demo's cold open. `arai db-clean` wipes notes, runs, datasets or everything in either demo database. `arai serve` and `arai worker` are the container entry points."
+  ],
+  decisions: [
+    ["Zero install beyond `uv sync` and `npm run build`", "No Docker, no cloud credentials, no identity provider needed for a demonstration.", "OPS-AC-06"],
+    ["One database and data folder per experiment", "Experiment 4 lives in its own folder; earlier experiments are untouched and demonstrable from their commits.", "AM-51, AM-54"],
+    ["Development login by default on local", "Six personas make the four-eyes rule demonstrable truthfully by signing in as two people.", "AM-69"]
+  ],
+  gotchas: [
+    "If the process is killed, embedded Postgres keeps running and must be stopped with `pg_ctl stop -m fast`.",
+    "`uv run` without `--no-sync` fails while the server runs (file in use on Windows).",
+    "pgserver is a dev dependency; the Docker image does not have it.",
+    "A run scoring when the process stops becomes interrupted and needs Retry."
+  ],
+  alternatives: [
+    ["Docker Postgres locally", "Possible (RUNBOOK 3.1), but the embedded server removes a dependency for the demo machine."],
+    ["SQLite", "Refused by the specification."]
+  ],
+  tech: ["pgserver", "uvicorn", "uv 0.11 (laptop) / 0.9 (image)"],
+  questions: [
+    ["Why does the demo need two instances?", "The cold open shows the return-rate rule alone on port 8011 before the model on port 8000; the rehearsal instance has its own database so neither pollutes the other."],
+    ["Why must you not run `arai local` and Compose at the same time?", "They would share one artifact root; the worker's reconcile and dataset folders assume one deployment per root (AM-36)."],
+    ["How do you reset the demo without losing the experiment?", "`arai db-clean` (with `--dry-run` first) wipes database state; bundles, worlds and the published experiment are files under artifacts and are not touched."]
+  ]
+},
+{ id: "compose", lane: "platform", name: "Docker Compose reference runtime", tag: "db, api, worker, web",
+  files: "docker-compose.yml · Dockerfile · deploy/Dockerfile.web · deploy/nginx.conf · .env.example",
+  what: [
+    "Services: `db` (postgres:16, named volume per experiment, healthcheck, no published port), `api` and `worker` (one image: python:3.12-slim with the uv 0.9 binary, `uv sync --frozen --no-dev`, user `arai`), `web` (node:22-alpine build stage, nginx:1.27-alpine serving `/` with `try_files` and proxying `/api/` to api:8000 with 520m body limit, buffering off, 300 s read timeout), and `keycloak` only under the `sso` profile. All restart unless stopped. Only the experiment's artifacts folder is mounted.",
+    "Request path: browser to 127.0.0.1:8080 (loopback only), nginx, api container, db over the Compose network."
+  ],
+  decisions: [
+    ["API and worker as separate containers on one filesystem", "They share the artifact root and the database; the worker heartbeat lets the API report on it.", "OPS-AC-07"],
+    ["Database not published", "Reachable only from the other services; the public-port check of OPS-AC-05 holds by construction.", "D-044"],
+    ["Loopback-only web port", "A TLS reverse proxy goes in front for any shared deployment.", "spec 15"]
+  ],
+  gotchas: [
+    "`POSTGRES_PASSWORD` is required even to start only Keycloak.",
+    "The Compose database is separate from the local one; register and score again there.",
+    "The base nginx.conf sets no X-Forwarded headers; the VM template does.",
+    "`AUTH_DEV_ON_VM` is only in the VM override; forgetting it was one of two bring-up fixes."
+  ],
+  alternatives: [
+    ["ECS/Fargate or Kubernetes", "Not considered for a demo of four containers."],
+    ["Caddy for automatic TLS", "nginx plus certbot was kept for the familiar config."]
+  ],
+  tech: ["Docker Compose v2", "postgres:16", "python:3.12-slim", "uv 0.9", "node:22-alpine", "nginx:1.27-alpine", "Keycloak 26.0"],
+  questions: [
+    ["Why is the private truth folder provably invisible to the containers?", "Only `${ARAI_ARTIFACTS}` is mounted at `/data/artifacts`; `private/` is a sibling on the host. The critic checked no container could see it (OPS-AC-04)."],
+    ["Why does nginx allow 520m when the API limit is 500,000,000 bytes?", "So the API's exact check produces the 413 with the contract's error shape instead of nginx's bare 413 page."],
+    ["What does `uv sync --frozen --no-dev` buy in the image?", "Exactly the locked versions, whose hash is recorded in every bundle and world, and no dev tools (pgserver, playwright, jupyter) in the runtime."]
+  ]
+},
+{ id: "aws", lane: "platform", name: "AWS demonstration VM", tag: "one t3.small, public, TLS",
+  files: "deploy/aws/{stack.yaml,bringup.sh,bringup-command.json,compose.vm.yml,nginx.vm.conf.template,duckdns.sh,backup.sh} · docs/design/aws-deployment.md · RUNBOOK 8 · scripts/ops_ac_05.ps1",
+  what: [
+    "CloudFormation stack `arai-demo` in ap-south-1 creates: an S3 bucket (block public access, SSE, versioning, retained on delete; prefixes release, seed, backup/db, backup/artifacts); an instance role with SSM core, bucket access and read of the `/arai` parameter path; a security group with 80 and 443 from anywhere and no SSH; a t3.small Ubuntu 24.04 instance (IMDSv2, 16 GB encrypted root, 2 GB swap, docker and certbot installed by UserData); a 30 GiB encrypted gp3 data volume at `/data` snapshotted on delete. No Elastic IP: DuckDNS updates the A record every five minutes.",
+    "Bring-up is an SSM Run Command that pulls `release/arai.tar.gz` (a `git archive` uploaded by the operator) and runs `bringup.sh`: read `/arai/config/*` and `/arai/secret/*` from Parameter Store, install the DuckDNS timer, render nginx, obtain a Let's Encrypt certificate with certbot standalone (renewal by cron with a reload hook), write `/opt/arai/.env` (mode 600; `APP_PROFILE=vm`, `AUTH_MODE=dev`, `AUTH_DEV_ON_VM=1`, no Anthropic key), `docker compose up --build` with the VM override (memory limits db 300m, api 600m, worker 900m, web 100m; Postgres on `/data/postgres`), and poll health through the shared login.",
+    "nginx on the VM: port 80 serves only the ACME challenge and redirects; unknown hosts get 444; TLS 1.2/1.3, HSTS, nosniff, frame deny, 20 connections per address, 10 sign-in requests a minute, 20 API requests a second. A nightly cron at 02:30 UTC runs `pg_dump` gzipped to S3 and syncs the artifacts. Deployed 19 October 2026 at arai-demo.duckdns.org; W5401 and eleven earlier snapshots are registered and scored; OPS-AC-05 passes 7 of 7 automated checks."
+  ],
+  decisions: [
+    ["One VM instead of EC2 + RDS + Vercel", "The owner's starting shape was priced: RDS alone was about 18 USD a month; three always-on months would exceed the 160 USD of credits. PostgreSQL on the VM's data volume plus nightly dumps fits in about 100 USD over six months.", "AM-72, AM-73"],
+    ["Public, no IP allowlist", "The audience is unknown in advance; D-044 was amended to TLS, the shared login checked inside the API, persona roles and nginx rate limits.", "AM-73"],
+    ["No Keycloak on the VM", "On 2 GB Keycloak is the largest process and, behind one shared login, verifies nothing the demo needs; the development login runs with the explicit opt-in.", "AM-74"],
+    ["t3.small", "The Free account plan accepts only Free Tier eligible types; t3.medium was refused on creation. c7i-flex.large and m7i-flex.large stay allowed for a heavy scoring session.", "aws-deployment §6"],
+    ["SSM only, no SSH; secrets in Parameter Store; release as a tarball in S3", "No key pair to lose, no access keys on the VM, no GitHub credentials on the server.", ""],
+    ["x86, not Graviton", "Keeps the float path the model reproduction claim depends on.", ""]
+  ],
+  gotchas: [
+    "The public IP changes on every stop and start; DNS catches up in 30 s to 5 min plus resolver TTL.",
+    "Port 80 is open to everyone for the HTTP-01 challenge; the first certificate issue stops the web container.",
+    "Whoever holds the shared login can pick Admin. Memos are off (no key on the server).",
+    "Current S3 backup versions never expire (only noncurrent ones do); restore is manual (RUNBOOK 8.6) and bring-up does not restore.",
+    "The AMI is pinned; the design doc §§2.1 to 2.8 still describe t3.large, RDS, Keycloak and an Elastic IP, all superseded by §6.",
+    "First bring-up builds the images on the t3.small and takes 15 to 25 minutes."
+  ],
+  alternatives: [
+    ["RDS PostgreSQL db.t4g.micro", "Designed and priced; dropped for cost."],
+    ["Supabase", "Tried on 18 October; its direct host is IPv6-only, the free plan cannot buy IPv4, the pooler serves only the postgres database."],
+    ["Route 53 plus DNS-01 certificates and an Elastic IP", "Would close port 80 and fix the IP for about 4 USD a month more."],
+    ["Vercel for the UI", "Dropped (AM-73)."]
+  ],
+  tech: ["CloudFormation", "EC2 t3.small, Ubuntu 24.04", "SSM Run Command and Parameter Store", "S3", "DuckDNS", "certbot / Let's Encrypt", "nginx", "cron"],
+  questions: [
+    ["How does a secret get from the operator's laptop into the API container, and where does it rest?", "Parameter Store SecureString under `/arai/secret/`, decrypted by the instance role inside `bringup.sh`, written to `/opt/arai/.env` mode 600, interpolated by Compose into the container environment. Rotation is editing the parameter and re-running bring-up."],
+    ["What are the layers between the Internet and a case page on the VM?", "Security group (80, 443), nginx (TLS, HSTS, host check, rate and connection limits), the API's shared HTTP Basic login, the session cookie and CSRF header, then the persona's role."],
+    ["How do you rebuild the VM from nothing, and what do you lose?", "Delete the stack (bucket retained, data volume snapshotted), create it again, run bring-up, restore the last dump and sync artifacts back: about an hour. You lose anything since the 02:30 UTC dump unless you restore the volume snapshot."]
+  ]
+},
+{ id: "keycloak", lane: "platform", name: "Keycloak single sign-on (development profile)", tag: "docker compose --profile sso",
+  files: "deploy/keycloak/arai-realm.json · docker-compose.yml (keycloak) · RUNBOOK 2.6 · tests/test_service.py (realm export test)",
+  what: [
+    "`docker compose --profile sso up -d keycloak` runs Keycloak 26.0 in start-dev on 127.0.0.1:8081 with the realm imported read-only. Realm `arai`: groups arai-viewers, arai-reviewers, arai-approvers, arai-admins; a confidential client `arai` with PKCE S256, a group-membership mapper to the `groups` claim and an `arai-api` audience mapper; six users with the development password.",
+    "ARAI runs against it with `AUTH_MODE=oidc`, `OIDC_ISSUER=http://127.0.0.1:8081/realms/arai`, `OIDC_ALLOW_HTTP=1`, client id and secret, and the callback on the UI's origin. Sign-out also ends the Keycloak session through `me.sso_logout_url`."
+  ],
+  decisions: [
+    ["Keycloak as the identity provider, groups as roles", "Owner decisions of 16 October 2026; any OIDC provider with a groups claim would work the same way.", "design §6"],
+    ["Audience mapper", "Bearer tokens meant for other applications are refused by `OIDC_API_AUDIENCE`.", "AM-70"],
+    ["Realm export checked by a test", "`test_the_keycloak_realm_export_matches_the_role_map` keeps the export and the role map equal.", ""]
+  ],
+  gotchas: [
+    "start-dev keeps data in the container and serves plain HTTP; a real deployment needs start mode, a database, an https hostname and a new client secret.",
+    "Open the UI at 127.0.0.1, not localhost, so the address matches the redirect URI.",
+    "Tested end to end against an in-process stand-in; the real Keycloak path is pending item 1.2 for the owner's laptop."
+  ],
+  alternatives: [
+    ["Keycloak in production mode on the VM", "Designed (§2.7), dropped for memory and because the shared login made it pointless (AM-74)."],
+    ["Entra ID / Google Workspace / Okta", "Same flow, different issuer."]
+  ],
+  tech: ["Keycloak 26.0", "OpenID Connect, PKCE S256", "JWKS"],
+  questions: [
+    ["Why does ARAI do the OIDC flow on the server and not in the browser?", "The server holds the client secret, verifies the id token against the realm's JWKS and issues its own revocable session; the browser never handles the provider's tokens."],
+    ["How does a new approver get access?", "An administrator puts them in arai-approvers in Keycloak; at their next sign-in the groups claim maps to the role. The People screen shows the change but cannot grant it."],
+    ["What refuses a token signed with `alg: none` or HS256?", "`oidc.py` accepts only RS256, PS256 and ES256 and requires exp, iat, iss, sub and aud; the tests cover none, symmetric algorithms, expiry, wrong issuer or audience, bad signature and key rotation."]
+  ]
+},
+
+// ---------------- GOVERNANCE ----------------
+{ id: "spec", lane: "governance", name: "Specification package and decision provenance", tag: "final-spec 4.1, AM-01 to AM-74",
+  files: "final-spec/README.md · components/01 to 16 · contracts/*.yaml · DECISIONS.md · PACKAGE-MANIFEST.json · scripts/spec_package.py · tools/verify_package.py",
+  what: [
+    "The portable specification package has sixteen component specifications (goals, generation, data contracts, validation, exploration, features, training, evaluation, selection, artifacts, inference, API, UI, storage, security and deployment, testing), nine contract files (data schema, manifest schema, private truth, generator config and policy, reason groups, features, experiment, OpenAPI), bundled assets (300-SKU catalog, profile config, festival calendar, reason codes), a clickable wireframe and a verification report. `PACKAGE-MANIFEST.json` hashes every file; `scripts/spec_package.py` rebuilds the register and hashes after any edit.",
+    "`DECISIONS.md` maps pre-1.0 decisions D-001 to D-044 to component owners and records every amendment as an AM row with what it supersedes and which component it touches: 1.1 to 1.9 on 2 to 5 October (generator realism, link evidence, the late-return feature, order enforced in code, results in PostgreSQL, dependence disclosure), 2.0 to 4.0 (experiments 2 to 4), 4.1 (API contracts 1.4.0 to 2.0.0: workbench data, communities, tiers, review workflow, memos, cancel, snapshots, authentication, admin) and the Phase 4 deployment rows AM-72 to AM-74.",
+    "Contract ownership is explicit: the data schema owns operational fields, features.yaml owns feature order, experiment.yaml owns seeds and candidates, OpenAPI owns routes and payloads; contradictions are spec defects recorded as dated corrections, never silently resolved by falling back to an older version."
+  ],
+  decisions: [
+    ["Specification-driven build with dated amendments", "Three people and an AI assistant; the spec is the contract between them, and every behaviour change has a row that says what it replaced and why.", "AM-01"],
+    ["Numeric defaults may change only before validation worlds exist, never in response to a sealed test", "Keeps the final test honest.", "README, AM-30"],
+    ["A version label names the amendment in which a file last changed in substance", "So a reader knows how current each component is.", "AM-40"]
+  ],
+  gotchas: [
+    "Component 07 is still version 3.0 (six candidates, experiment-3 seeds) while the contract is 4.0 with nine candidates.",
+    "Component 14 still says datasets are unique by world id (superseded by migration 0011); component 12 still says `/auth/login` is 503 until step 2.",
+    "The pre-1.0 decision D-039 (no LLM) and AM-62 (memo drafts) both exist; the reconciliation is that memos are drafts, never verdicts."
+  ],
+  alternatives: [
+    ["ADR folder per decision", "DECISIONS.md with AM rows is the same idea in one file with explicit supersession."],
+    ["Issue tracker as the record", "The repository has no tracker; the record travels with the code."]
+  ],
+  tech: ["Markdown and YAML", "Python standard library (verify_package.py)", "OpenAPI 3.0.3"],
+  questions: [
+    ["If a component spec and a contract YAML disagree, which wins and what do you do?", "Neither silently. It is a spec defect: record a dated correction (an AM row), fix the owner file, rerun `spec_package.py` to rebuild hashes. For numbers that affect results, only before validation worlds exist."],
+    ["Which three amendments changed the shape of the result most?", "AM-26 (link structure is evidence only, after households failed the gate), AM-39 (every served fact in PostgreSQL), and AM-46/AM-53 (the honest-claimant gate legs with training weights)."],
+    ["What does 'not a declaration of implementation' in the spec mean for the acceptance register?", "Prose is never evidence; each acceptance criterion needs a recorded run with evidence path, date and reviewer, and every row still says owner sign-off pending."]
+  ]
+},
+{ id: "testing", lane: "governance", name: "Testing, acceptance register and delivery", tag: "237 / 30 / 71 / 113",
+  files: "tests/ (12 modules, conftest with pgserver) · tests/e2e/{walkthrough,fallback_check,vm_devlogin_check,wireframe_offline_check}.py · web/src/*.test.ts(x) · final-spec/acceptance-register.csv · docs/acceptance-register-explained.md · scripts/verify_experiment.py",
+  what: [
+    "`uv run pytest` runs 237 tests in about ten minutes against a temporary PostgreSQL started by pgserver, including the whole offline pipeline on small worlds (fixture seed 2001): generator (36), validation (25), features (23), evaluation (15), modeling (13), bundles (9), service (80 functions: idempotency, crash and restart, CORS, the vm profile refusing to start without the shared login, roles, CSRF, session expiry, the Keycloak flow against a fake provider, realm export, admin actions, headers, dump and restore to another root), and more.",
+    "Browser checks use Playwright for Python with headless Edge: the walkthrough signs in as Admin, Ravi and Arjun and runs 71 checks from overview to evaluation, asserting truth words appear nowhere outside Evaluation; the fallback check runs 11 against the rehearsal instance; the vm dev-login check starts the vm profile twice (refused without the opt-in, 14 checks with it). Vitest runs 30 front-end tests. Lint is `uvx ruff@0.16.8`, pinned because each release changes defaults; hash-locked files are excluded.",
+    "The acceptance register has 113 criteria across the sixteen components: 106 pass, 7 partial, every row owner sign-off pending. OPS-AC-05 (the VM) passed on 19 October 2026 with 7 of 7 automated checks: HTTP redirects, 401 without the shared login, 200 with it, 401 without a session, personas listed, port 5432 closed, 429 under rapid sign-in; two manual checks (a viewer refused a review, idle expiry) await the owner."
+  ],
+  decisions: [
+    ["Tests start their own PostgreSQL", "No shared test database and no SQLite stand-in; the SQL that runs in tests is the SQL that runs in production.", "TEST-AC"],
+    ["Syntax success never counts as runtime acceptance", "Every criterion needs a run with an evidence path, a date and a reviewer.", "spec 16"],
+    ["Independent critic reviews recorded with their fixes", "Data, EDA, features, training, evaluation, serving, frontend and a principal ML review each have a record and a fixes commit.", "records/"]
+  ],
+  gotchas: [
+    "Partial criteria: GEN-AC-08 (coverage reports before full generation), VAL-AC-01 (encoding and size fixtures), FEAT-AC-04 (graph failure path, blocked by the hash lock), API-AC-02 and TEST-AC-03 (real size-limit fixtures), TEST-AC-04 and OPS-AC-06 (presentation-machine rehearsal).",
+    "The walkthrough needs a running instance and a named Chromium; it is outside pytest.",
+    "`main` is about 40 commits behind the working branch and needs a merge, not a fast-forward (pending 2.1)."
+  ],
+  alternatives: [
+    ["Cypress or Playwright for Node", "Python Playwright kept one language for the checks."],
+    ["Mocked database in unit tests", "Rejected; the behaviours under test are transactions and locks."]
+  ],
+  tech: ["pytest 9", "pgserver", "Playwright 1.63 (Python), headless Edge", "Vitest 5, jsdom", "ruff 0.16.8"],
+  questions: [
+    ["How does the test suite prove the API cannot reach the private truth?", "Serving imports no offline module, the config has no truth setting, uploads with extra files or columns are rejected in tests, and the walkthrough asserts truth words appear nowhere but Evaluation."],
+    ["What does OPS-AC-05 check and what is still manual?", "Seven automated checks against the public host (redirect, shared login 401/200, session 401, personas, closed 5432, 429 rate limit). Manual: a viewer getting 403 on a review and idle session expiry, with screenshots."],
+    ["Why is ruff pinned to an exact version and why are five files excluded?", "Each ruff release changes default rules, so an unpinned run would flag new findings without a code change. The five scoring files are hashed into the active bundle; a style edit would make every run warn and publishing refuse."]
+  ]
+}
+];
+
+// Stores shown on the map (not clickable detail, but tie to components)
+const STORES = {
+  offline: [{ name: "artifact root", sub: "worlds, features, experiments, bundles, active pointer", to: "bundles" }, { name: "private root", sub: "truth, never mounted", to: "dataset" }],
+  serving: [{ name: "PostgreSQL", sub: "datasets, runs, 9 result tables, reviews, users, sessions", to: "store" }],
+  ui: [], platform: [{ name: "S3 bucket", sub: "release, seed, nightly dumps", to: "aws" }, { name: "Parameter Store", sub: "/arai/config, /arai/secret", to: "aws" }], governance: []
+};
+const FLOW_ORDER = { offline: ["generator","rng","contract","features","dataset","modeling","evaluation","selection","ablation","bundles","snapshots"],
+  serving: ["ingest","api","auth","worker","scoring","attribution","memo","store"], ui: ["ui","apiclient"], platform: ["local","compose","aws","keycloak"], governance: ["spec","testing"] };
+
+const REQ_PATH = [
+  ["DNS and network", "arai-demo.duckdns.org resolves to the instance's current public IP (refreshed every 5 min). The security group admits only 80 and 443."],
+  ["nginx in the web container", "TLS 1.2/1.3 with HSTS; unknown host gets 444; 20 connections per address; /api/v1/auth limited to 10 req/min; /api to 20 req/s. Static UI from /, /api proxied to api:8000 with X-Forwarded headers."],
+  ["API middleware", "Request id assigned; NUL bytes refused; shared HTTP Basic login checked with constant-time compare (401 with WWW-Authenticate otherwise); security headers added; unhandled errors become a safe 500."],
+  ["authorize()", "Route looked up in ROUTE_PERMISSIONS (missing = 403). Session cookie hashed and looked up; idle 60 min and max 10 h checked on the DB clock; X-CSRF-Token required on POST/DELETE; persona role must hold the permission (read for a case)."],
+  ["Handler and views", "GET /runs/{id}/customers/{cid} reads run_customers, run_timeline, run_neighbors, run_communities, run_attributions, run_memos and reviews; views.tier, gate_outcome and workflow derive labels; previous snapshot and history joined by world and customer id."],
+  ["Response", "JSON with Cache-Control: no-store and x-request-id. The React case page renders evidence panels, breakdown, memo state, history and the role-gated note and decision controls."]
+];
+const JOB_PATH = [
+  ["Upload", "POST /datasets (manage): multipart manifest + 7 CSVs; validated synchronously (30 rules); stored under a content-hash id; keyed by world and cutoff."],
+  ["Submit", "POST /runs (manage) with an idempotency key: a queued row bound to the active bundle id. Health shows queue_depth."],
+  ["Claim", "The worker's loop claims it with FOR UPDATE SKIP LOCKED, re-verifies the bundle (hashes, versions, type allow-list) and re-checks every CSV hash."],
+  ["Stages", "validate, features (43 + evidence, graph), eligibility (3 mature lines), scoring (raw score, percentile, k = ceil(5%), rule rank, drift), evidence (communities, 5 attribution re-scorings, rules, timeline, wardrobing), publish. Each stage appends to stage_log; cancel is honoured at the next boundary."],
+  ["Commit", "finish_run COPYs the nine result tables and sets status succeeded in one transaction. Nothing is written to files."],
+  ["Memos", "One Anthropic call per selected customer (pool of 4), gated; unavailable without a key. The UI's stepper shows four steps derived from the eight stages; the queue, cases, styles and overview read the rows."]
+];
+
+const STACK = [
+  ["Language and packaging", "Python 3.12, uv with uv.lock (uv_build backend)", "The lock hash is recorded in every world and bundle; `--frozen` in the image gives exactly those versions.", "Poetry, pip-tools, conda", "uv on the laptop is 0.11 while the image uses 0.9; `uv run` needs `--no-sync` while the server runs"],
+  ["Numerics and data", "numpy 2 (PCG64), pandas 3, pyarrow Parquet", "Keyed PCG64 streams give per-entity determinism; Parquet keeps types across the pipeline.", "polars, DuckDB", "pandas 3 semantics differ from 2; the generator depends on exact draw order"],
+  ["Modelling", "scikit-learn 1.9: HistGradientBoosting, LogisticRegression, IsolationForest", "Candidates fixed in the contract before worlds exist; skops can serialise the whole pipeline with an exact allow-list.", "XGBoost, LightGBM, CatBoost", "A sklearn upgrade refuses to load existing bundles until republished"],
+  ["Model serialisation", "skops with exact TRUSTED_TYPES, content-addressed bundle with SHA-256 of every file", "pickle executes code on load; a prefix allow-list let a hostile file through (AM-35).", "joblib/pickle, ONNX, MLflow registry", "Bundles are integrity-checked, not signed: the artifact root is operator-only"],
+  ["Graph", "networkx 3.7 (connected components, Louvain) in serving; pandas-only edges in features", "Already a dependency; one Louvain call per large component.", "igraph, Leiden", "Louvain re-partitions when the edge set changes"],
+  ["API", "FastAPI + pydantic + uvicorn; hand-written OpenAPI 3.0.3 served verbatim", "The specification owns routes and payloads; a test keeps the served contract equal to the bundled one.", "Flask, Django REST, Litestar; generated OpenAPI", "App version string lags the contract; no connection pool"],
+  ["Database", "PostgreSQL 16, psycopg 3, raw SQL migrations, COPY, advisory locks, SKIP LOCKED", "Results and status in one transaction (AM-39); locks serialise registration, submission and reviews.", "SQLAlchemy/Alembic; SQLite (refused); Supabase (tried); RDS (priced)", "No down-migrations; backup must include DB, snapshots and bundles together"],
+  ["Jobs", "One worker (thread in local, process in Compose) polling PostgreSQL every 2 s", "No broker to run; SKIP LOCKED makes an accidental second worker harmless.", "Celery, RQ, arq, LISTEN/NOTIFY", "Memos hold the queue; cancel only at stage boundaries"],
+  ["Authentication", "Server-side OIDC (PyJWT, httpx) + opaque hashed cookie sessions + derived CSRF; dev login with personas; shared HTTP Basic on vm", "Revocable sessions, no token in the browser, identity never from a client field (AM-69/70).", "JWT in browser (rejected), Authlib, Entra/Okta/Google", "Dev personas on the public VM are not verified people (AM-74)"],
+  ["Identity provider", "Keycloak 26 (dev profile, start-dev, realm export)", "Owner's choice; groups map to roles; realm export checked by a test.", "Keycloak in production mode; any OIDC provider", "Not on the VM; real-Keycloak sign-in untested outside a stand-in"],
+  ["LLM", "Anthropic SDK, claude-opus-5-5, structured JSON, server-side fallback, deterministic gate", "Memos are drafts over served facts; the gate rejects any number not in the case (AM-62).", "Bedrock, templates only, none (D-039)", "Off on the VM; synchronous after a run"],
+  ["Frontend", "React 19, Vite 8, TypeScript 5.9, react-router 7, openapi-typescript, Vitest 5", "Contract-first types; same origin as the API so cookies and CSRF work unchanged.", "Next.js, React Query/SWR, a chart library, Vercel", "Generated types are committed and not rebuilt by `npm run build`"],
+  ["Web serving", "nginx 1.27 (static + /api proxy); node 22 build stage", "520m body, buffering off, 300 s read timeout for 500 MB uploads; rate limits and TLS on the VM.", "Caddy (automatic TLS), Vercel", "Static UI not behind the shared login at nginx; only /api is, inside the app"],
+  ["Containers", "Docker Compose: db, api, worker, web (+ keycloak profile); python:3.12-slim, uv 0.9 image", "Reference runtime of spec 15; only the artifact folder mounted.", "ECS/Fargate, Kubernetes", "Compose and `arai local` must not share an artifact root"],
+  ["Cloud", "One EC2 t3.small (ap-south-1), CloudFormation, SSM Run Command + Parameter Store, S3, DuckDNS, certbot", "Fits the Free-plan credits (about 25 USD a month always-on); no SSH, no keys on the VM (AM-72 to AM-74).", "RDS, Route 53 + DNS-01 + Elastic IP, Graviton, Vercel", "IP changes on stop/start; port 80 open for ACME; backups never expire; restore is manual"],
+  ["Testing", "pytest 9 + pgserver, Playwright (Python, Edge), Vitest + jsdom, ruff 0.16.8 pinned", "Real PostgreSQL in tests; browser checks assert truth stays on Evaluation.", "Cypress, mocked DB", "Walkthrough runs outside pytest and needs a live instance"],
+  ["Governance", "final-spec package with hashed manifest, acceptance-register.csv, DECISIONS.md AM rows, dated records", "Every behaviour change has a row that says what it superseded; prose is never evidence.", "ADR folders, an issue tracker", "Several component files lag the contract (see stale spots)"]
+];
+
+const TIMELINE = [
+  ["2026-09-25", "Scope agreed", "Business decisions for a November hackathon demo: customer ranking at a 5% budget, style queue, graph evidence, image-free wardrobing indicator, no LLM verdicts, PostgreSQL, FastAPI, React/Vite."],
+  ["2026-09-26", "Specification consolidated", "Sixteen component specs, nine contracts, a clickable wireframe and an acceptance register; decisions D-001 to D-044 mapped to owners."],
+  ["2026-10-02", "Experiment 1 and spec 1.1 to 1.6", "Generator, validator, features (17), candidates, dry run, selection on validation, a passed final test (71.5% vs 23.9%), serving, React UI, Compose, runbook. Critic reviews on data, EDA, features, training, evaluation, serving, frontend, each with fixes."],
+  ["2026-10-05", "Results into PostgreSQL; principal ML review; experiments 2, 3, 4", "AM-39 moves every served fact to the database. The review adds dependence disclosure (ablation, stress) and the repeat-claimant leg. Experiment 2 (43 features, 4 legs: 73.7%), experiment 3 on a harsher simulator (54.8%, set aside), experiment 4 with a fifth leg and the rebuilt wardrobing indicator (76.6%) published in its own folder."],
+  ["2026-10-14 to 15", "The workbench", "API contracts 1.4.0 to 1.13.0: computed facts served, basket band and cleared reason, communities, tiers and attribution, review workflow with the second-person rule, style extras, evaluation curves, memos, stage log and cancel; QA pass with 19 findings fixed; demo script, 19-slide deck, baseline rehearsal instance, db-clean, RUNBOOK section 0."],
+  ["2026-10-16", "Rings, refunds, a year of history, verified identity", "Ring-kind rule revised (AM-66), refunds and queue export (1.14.0), `arai snapshot` and customer history across snapshots (1.15.0, AM-68), authentication steps 1 and 2 and People & access (1.16.0, 1.17.0, 2.0.0; AM-69 to AM-71). Repository pushed to GitHub."],
+  ["2026-10-17", "Twelve monthly snapshots of W5401", "HANDS-ON lab, pendings.md, the acceptance register explained, every setting in .env.example, Node pinned."],
+  ["2026-10-18", "AWS design decided and amended", "AM-72 (one VM), AM-73 (public, no Vercel, PostgreSQL on the VM), AM-74 (no Keycloak, dev login with explicit opt-in); t3.small because the Free plan refused t3.medium; Supabase tried and dropped."],
+  ["2026-10-19", "Deployed", "Stack arai-demo, bring-up over SSM with two fixes (httpx as a runtime dependency, AUTH_DEV_ON_VM to the containers), 1.5 GB seeded, W5401 and eleven earlier snapshots scored (284 selected of 5,676 eligible in September), OPS-AC-05 7 of 7 automated checks."]
+];
+
+const EDGES = [
+  ["Two hash locks, two meanings", "Generator files (`generator/`, `catalog.py`, `settings.py`, `rng.py`) are hashed into every world; five scoring files (`features.py`, `dataset.py`, `modeling.py`, `bundles.py`, `ranking.py`) into every bundle. A style edit to either is a new simulator or a warning on every run until republished. Ruff excludes them for this reason.", "AM-33, AM-43"],
+  ["The final test runs once", "`arai test` refuses a rerun; earlier experiments are closed records; `generate` refuses to overwrite a world of another simulator. To work on experiment 2, check out commit b157edf.", "AM-33"],
+  ["The level belongs to the simulator", "Precision .766 on test worlds, .35 to .46 on stress worlds where honest customers return late, .523 to .846 with the simulated action rate. Quote the ordering and the gap to the rule, never the level.", "AM-31, AM-41, AM-45"],
+  ["Training weights use simulation truth", "The selected model was trained knowing which delivery failures were genuine. Real data has no such label. Open decision D7.", "AM-48"],
+  ["The repeat-claimant leg is thin", "About 6% of honest repeat claimants reviewed everywhere, while the rule's rate moves between 5.9% and 7.5%; the leg passes on validation and test, fails on training worlds out of fold and on pooled stress worlds. Open decision D9.", "records/2026-10-05-experiment-4.md"],
+  ["The risk score is a percentile", "100 times the rank of the raw score among sorted training scores. Not a probability; the tier HIGH means selected at the 5% budget, MEDIUM means 90 or above and not selected.", "AM-10, AM-58"],
+  ["The heavy-returner leg cannot fail", "The rule ranks by raw return rate, so every rule false positive is a heavy returner by construction. Disclosed; do not present it as a win.", "report limitations"],
+  ["Who is who on the public VM", "Identity is a persona chosen after the shared login; whoever holds the login can be Admin. Sessions, CSRF, roles and the four-eyes rule still apply. Admin cannot review; an approver cannot decide a case they opened.", "AM-74, AM-69"],
+  ["One deployment per artifact root", "Reconcile and dataset folders assume it. Never run `arai local` beside Compose on the same data folder; never point two stacks at one root.", "AM-36"],
+  ["Nothing is a file after scoring", "Results, memos, reviews, users, sessions and the published report are rows. A backup is the database plus registered snapshots plus bundles, taken together; a restore has not been rehearsed.", "AM-39, STORE-AC-05"],
+  ["Peer statistics come from the uploaded snapshot", "Expected rates, graph edges and coordinated-claim shares are computed inside the population being scored. A partial upload (one region) changes every expectation and the drift report will warn, not block.", "features"],
+  ["Memos hold the worker", "Drafting runs synchronously after a succeeded run; the next run waits. On the VM there is no key and every memo is unavailable by design.", "AM-62, AM-74"],
+  ["Public IP and port 80", "No Elastic IP: the address changes on stop and start, DuckDNS catches up within minutes. Port 80 stays open for the Let's Encrypt HTTP-01 challenge.", "aws-deployment §6"],
+  ["Generated client types are committed", "`npm run build` does not regenerate `api-types.ts`; run `npm run api-types` after any contract change. The FastAPI app also still reports version 1.12.0 while the contract is 2.0.0.", "web/package.json"],
+  ["Embedded Postgres outlives a killed process", "After killing `arai local`, stop PostgreSQL with `pg_ctl stop -m fast` or the next start fails. `uv run` needs `--no-sync` while the server runs.", "RUNBOOK 2.1"],
+  ["Dataset ids hash the manifest", "Line endings differ by operating system, so the same snapshot can get two ids across machines; the content check (409 `world_content_differs`) is what protects the world and cutoff key.", "AM-68"]
+];
+
+const OPEN = [
+  ["D8", "Confirm AM-54: experiment 4 published in its own folder on passing was the implementer's reading of 'create new experiment'. To undo, check out b157edf; delete nothing."],
+  ["D9", "The selection rule: the selected model meets the repeat-claimant leg with little margin; candidates weighted on repeat claimants only keep a clear margin for about one point less precision. Preferring margin within a precision tolerance is a new selection rule and a new experiment on fresh seeds."],
+  ["D10", "What to claim about robustness: a model trained on the generous simulator reaches 35 to 46% where honest customers return late; 'about three times the rule on both simulators' is true only when trained on the behaviour it is scored on."],
+  ["D7", "Training weights need simulation truth (AM-48): accept as a simulation device and say so, or require a model that passes the claimant legs without it."],
+  ["D4", "The 0.75 to 0.85 development target stays open (AM-45) although experiment 4 met it on test worlds (.766); decide what 'reached' means and on which simulator."],
+  ["Register", "Owner sign-off on all 113 acceptance rows (106 pass, 7 partial); the two manual OPS-AC-05 checks (viewer refused a review, idle expiry) with screenshots; TEST-AC-04 and OPS-AC-06 need a rehearsal on the presentation machine."],
+  ["Repository", "`main` is about 40 commits behind and needs a merge from the working branch; the empty branch `more-experiments` should be deleted or named."],
+  ["Deployment", "Memos stay off on the VM unless a key is placed in Parameter Store; always-on until about 18 January 2027, then stopped between sessions; a real Keycloak sign-in has been tested only against a stand-in (pending 1.2)."]
+];
+
+const STALE = [
+  "`src/arai/service/api.py` reports `version='1.12.0'`; the contract is 2.0.0.",
+  "`modeling.py` docstrings say five candidates; experiment.yaml 4.0 registers nine.",
+  "final-spec/components/07 is at version 3.0 (six candidates, 41xx seeds); the contract is 4.0 with 51xx seeds.",
+  "experiment.yaml line 351 describes the risk reference loosely; component 07 (AM-43) is the precise statement: the category fallback is fitted once on all ten training worlds.",
+  "Component 14 still says datasets are unique by world id; migration 0011 made it world and cutoff. Component 14 says the role source is 'oidc'; the code writes keycloak_group, bootstrap and dev.",
+  "Component 12 still says `/auth/login` answers 503 until step 2; the contract's info.description still says the local profile has no authentication.",
+  "RUNBOOK 2.5 says shared deployments refuse the development login; AM-74 allows it with `AUTH_DEV_ON_VM=1`. RUNBOOK 1.1 names uv 0.11 while the image pins 0.9.",
+  "docs/design/aws-deployment.md §§2.1 to 2.8 describe t3.large, RDS, Keycloak in production, an Elastic IP and two hostnames; §6 supersedes all of it.",
+  "The React footer always says the instance uses the development login, including under Keycloak.",
+  "`runs.retry_of` exists in the schema and is never filled.",
+  "The figures in records/2026-10-05-principal-ml-review.md (.707/.715, 17 features) are for an earlier experiment, not the one served."
+];
+
+// ---------------- rendering ----------------
+const $ = (s, r = document) => r.querySelector(s);
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k === "html") e.innerHTML = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (v !== null && v !== undefined) e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k !== null && k !== undefined) e.append(k instanceof Node ? k : fmt(String(k)));
+  return e;
+}
+// backtick-delimited code spans
+function fmt(s) {
+  const frag = document.createDocumentFragment();
+  const parts = s.split("`");
+  parts.forEach((p, i) => { if (!p) return; if (i % 2) { const c = document.createElement("code"); c.textContent = p; frag.append(c); } else frag.append(document.createTextNode(p)); });
+  return frag;
+}
+const laneOf = id => LANES.find(l => l.id === id);
+const byId = id => C.find(c => c.id === id);
+
+function renderFacts() {
+  const f = $("#facts");
+  FACTS.forEach(([n, t]) => f.append(el("div", { class: "fact" }, el("b", {}, n), el("span", {}, t))));
+}
+function renderLanes() {
+  const root = $("#lanes");
+  LANES.forEach(lane => {
+    const chips = el("div", { class: "chips" });
+    const ids = FLOW_ORDER[lane.id];
+    ids.forEach((id, i) => {
+      const c = byId(id);
+      chips.append(el("button", { class: "chip", "data-id": id, type: "button", onclick: () => openDrawer(id) }, el("span", {}, c.name), el("small", {}, c.tag)));
+      if (lane.id === "offline" && i < ids.length - 2) chips.append(el("span", { class: "arrow", "aria-hidden": "true" }, "→"));
+    });
+    (STORES[lane.id] || []).forEach(s => chips.append(el("button", { class: "chip store", type: "button", "data-id": s.to, onclick: () => openDrawer(s.to) }, el("span", {}, s.name), el("small", {}, s.sub))));
+    root.append(el("div", { class: "lane", style: "--lane-color:" + lane.color }, el("div", { class: "lane-head" }, el("h3", {}, lane.name), el("p", {}, lane.blurb)), chips));
+  });
+}
+function renderPath(id, rows) { const r = $(id); rows.forEach(([b, s]) => r.append(el("div", { class: "step" }, el("div", {}, el("b", {}, b), el("span", {}, s))))); }
+function renderStack() { const tb = $("#stacktable tbody"); STACK.forEach(r => tb.append(el("tr", {}, ...r.map(c => el("td", {}, c))))); }
+function renderTimeline() { const t = $("#tl"); TIMELINE.forEach(([d, b, s]) => t.append(el("div", { class: "tl" }, el("time", {}, d), el("b", {}, b), el("span", {}, s)))); }
+function renderEdges() { const r = $("#edgelist"); const cols = [el("div"), el("div")]; EDGES.forEach((e, i) => cols[i % 2].append(el("div", { class: "edge" }, el("b", {}, e[0]), e[1], " ", el("span", { class: "ref" }, e[2])))); cols.forEach(c => r.append(c)); }
+function renderOpen() { const o = $("#openlist"); OPEN.forEach(([k, t]) => o.append(el("li", {}, el("b", {}, k + ". "), t))); const s = $("#stalelist"); STALE.forEach(t => s.append(el("li", {}, t))); }
+function qblock(c) {
+  const wrap = el("div");
+  c.questions.forEach(([q, a], i) => wrap.append(el("details", { class: "q" }, el("summary", {}, (i + 1) + ". " + q), el("p", {}, a))));
+  return wrap;
+}
+function renderQBank() {
+  const r = $("#qbank");
+  LANES.forEach(lane => {
+    r.append(el("h3", { style: "margin:1.2rem 0 .5rem;color:" + lane.color }, lane.name));
+    FLOW_ORDER[lane.id].forEach(id => { const c = byId(id); r.append(el("h4", { style: "margin:.6rem 0 .4rem" }, el("a", { href: "#comp-" + id, onclick: ev => { ev.preventDefault(); openDrawer(id); } }, c.name))); r.append(qblock(c)); });
+  });
+}
+
+// drawer
+const TABS = [["what", "What it does"], ["decisions", "Design decisions"], ["gotchas", "Gotchas"], ["alternatives", "Alternatives"], ["tech", "Tech"], ["questions", "Interview questions"]];
+let current = null, currentTab = "what", lastFocus = null;
+function openDrawer(id, tab = "what") {
+  const c = byId(id); if (!c) return;
+  current = c; currentTab = tab; lastFocus = document.activeElement;
+  const lane = laneOf(c.lane);
+  const d = $("#drawer"); d.style.setProperty("--lane-color", lane.color);
+  $("#dlane").textContent = lane.name; $("#dtitle").textContent = c.name; $("#dfiles").textContent = c.files;
+  const tabs = $("#dtabs"); tabs.innerHTML = "";
+  TABS.forEach(([k, label]) => tabs.append(el("button", { role: "tab", type: "button", "aria-selected": String(k === currentTab), onclick: () => { currentTab = k; openDrawer(id, k); } }, label)));
+  const p = $("#dpanel"); p.innerHTML = "";
+  if (tab === "what") c.what.forEach(t => p.append(el("p", {}, t)));
+  if (tab === "decisions") { const ul = el("ul"); c.decisions.forEach(([t, why, ref]) => ul.append(el("li", {}, el("b", {}, t), ref ? el("span", { class: "ref" }, ref) : null, el("div", { class: "why" }, why)))); p.append(ul); }
+  if (tab === "gotchas") { const ul = el("ul"); c.gotchas.forEach(t => ul.append(el("li", {}, t))); p.append(ul); }
+  if (tab === "alternatives") { const ul = el("ul"); c.alternatives.forEach(([t, n]) => ul.append(el("li", {}, el("b", {}, t), " ", el("span", { class: "why" }, n)))); p.append(ul); }
+  if (tab === "tech") { const tl = el("div", { class: "techlist" }); c.tech.forEach(t => tl.append(el("span", {}, t))); p.append(el("h4", {}, "Libraries and tools"), tl, el("h4", {}, "Files"), el("p", { style: "font-family:var(--mono);font-size:.8rem" }, c.files)); }
+  if (tab === "questions") { p.append(el("p", { class: "hint" }, "Three questions whoever built or owns this part must be able to answer. Open one for the answer the code supports."), qblock(c)); }
+  d.hidden = false; requestAnimationFrame(() => { d.classList.add("open"); $("#scrim").classList.add("open"); });
+  if (location.hash !== "#comp-" + id) history.replaceState(null, "", "#comp-" + id);
+  $("#dclose").focus();
+}
+function closeDrawer() {
+  const d = $("#drawer"); d.classList.remove("open"); $("#scrim").classList.remove("open");
+  setTimeout(() => { d.hidden = true; }, 260);
+  if (location.hash.startsWith("#comp-")) history.replaceState(null, "", location.pathname + location.search);
+  if (lastFocus && lastFocus.focus) lastFocus.focus();
+  current = null;
+}
+$("#dclose").addEventListener("click", closeDrawer);
+$("#scrim").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && current) closeDrawer(); });
+
+// search filter
+$("#search").addEventListener("input", e => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll(".chip").forEach(ch => {
+    const c = byId(ch.dataset.id); if (!c) return;
+    if (!q) { ch.classList.remove("dim"); return; }
+    const hay = [c.name, c.tag, c.files, ...c.what, ...c.gotchas, ...c.tech, ...c.decisions.flat(), ...c.alternatives.flat(), ...c.questions.flat()].join(" ").toLowerCase();
+    ch.classList.toggle("dim", !hay.includes(q));
+  });
+});
+
+renderFacts(); renderLanes(); renderPath("#reqpath", REQ_PATH); renderPath("#jobpath", JOB_PATH); renderStack(); renderTimeline(); renderEdges(); renderOpen(); renderQBank();
+if (location.hash.startsWith("#comp-")) { const id = location.hash.slice(6); if (byId(id)) openDrawer(id); }
+</script>
+</body>
+</html>
