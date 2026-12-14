@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { Customer, PrimarySignal, Run } from "../api";
-import { CLEARED_REASON, GATE_HELP, GATE_LABEL, OUTCOME_LABEL, STATE_LABEL, TIER_HELP, TIER_LABEL, caseId, clearedHeavyReturner, earlierDecisionNote, groupByCommunity, historyNote, notObserved, rawRate } from "../derive";
+import { CLEARED_REASON, GATE_HELP, GATE_LABEL, OUTCOME_LABEL, STATE_LABEL, TIER_HELP, TIER_LABEL, caseId, clearedHeavyReturner, earlierDecisionNote, groupByCommunity, hasCase, historyNote, notObserved, rawRate } from "../derive";
+import { useWorkspace } from "../App";
 import { Badge, label, number, percent, rupees, useModelDetail } from "./ui";
 
 export const SCORE_HELP =
@@ -95,6 +96,7 @@ function statusTooltip(c: Customer): string | undefined {
  *  With `grouped`, members of one community sit under their first member so a ring reads as one block. */
 export function CustomerTable({ runId, customers, fallback, compact = false, run = null, grouped = false, selection, showRule = false }: Props) {
   const [detail] = useModelDetail();
+  const cutoff = useWorkspace().runs.find((r) => r.run_id === runId)?.cutoff; // the snapshot that names the cases
   const rule = !fallback && !compact && (showRule || detail);
   const selectable = customers.filter((c) => c.selected_for_review).map((c) => c.customer_id);
   const allChosen = !!selection && selectable.length > 0 && selectable.every((id) => selection.chosen.has(id));
@@ -112,7 +114,7 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
             <th scope="col" title="Position in this snapshot's ranking; 1 is the first case to read">
               Rank
             </th>
-            <th scope="col" title="A case is one customer in this run; the number is the customer's own">
+            <th scope="col" title="A case is the review of a customer in this snapshot: everyone in the review queue, and anyone a reviewer acted on. It is named by the snapshot's date and the customer's own number.">
               Case ID
             </th>
             <th scope="col">Customer ID</th>
@@ -165,7 +167,7 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
                 {selection && (
                   <td>
                     {c.selected_for_review && (
-                      <input type="checkbox" aria-label={`Select ${caseId(c.customer_id)}`} checked={selection.chosen.has(c.customer_id)} onChange={() => selection.toggle(c.customer_id)} />
+                      <input type="checkbox" aria-label={`Select ${caseId(c.customer_id, cutoff)}`} checked={selection.chosen.has(c.customer_id)} onChange={() => selection.toggle(c.customer_id)} />
                     )}
                   </td>
                 )}
@@ -173,7 +175,13 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
                   {c.rank ? number(c.rank) : <span className="muted">n/a</span>}
                 </td>
                 <td>
-                  <strong>{caseId(c.customer_id)}</strong>
+                  {hasCase(c) ? (
+                    <strong>{caseId(c.customer_id, cutoff)}</strong>
+                  ) : (
+                    <span className="muted" title="No case: not in this snapshot's review queue, and no reviewer has acted on it">
+                      none
+                    </span>
+                  )}
                 </td>
                 <td title={why ? `Not selected: ${why}` : undefined}>
                   <Link className="link" to={`/runs/${runId}/customers/${c.customer_id}`}>

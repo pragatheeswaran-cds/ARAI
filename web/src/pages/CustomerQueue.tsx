@@ -43,7 +43,7 @@ function QueueTiles({ runId, version }: { runId: string; version: number }) {
   if (!tiers) return null;
   return (
     <div className="stats">
-      <Stat name="Total Cases" value={number(tiers.CRITICAL + tiers.HIGH)} note="customers selected for review" />
+      <Stat name="Cases in queue" value={number(tiers.CRITICAL + tiers.HIGH)} note="customers selected for review in this snapshot" />
       <Stat name="Critical / High" value={`${number(tiers.CRITICAL)} / ${number(tiers.HIGH)}`} note="Critical: selected and in a detected ring" />
       <Stat name="Medium" value={number(tiers.MEDIUM)} note="score 90 or above, not selected" />
       <Stat name="Low" value={number(tiers.LOW)} note="every other ranked customer" />

@@ -263,8 +263,9 @@ is there when someone asks how the model got there. The choice stays in the brow
 
 Walk the columns left to right:
 
-- **Rank, Case ID and Customer ID.** A case is one customer in this run, so the case carries the customer's own
-  number (CASE-03245 for W5401-C03245).
+- **Rank, Case ID and Customer ID.** A case is the review of a customer in this snapshot, so its identifier is the
+  snapshot's date and the customer's own number (CASE-260909-03245 for W5401-C03245 on the 09 Sep 2026 snapshot);
+  the same customer's August case is CASE-260809-03245. A customer outside the queue that nobody acted on has no case.
 - **Score.** A percentile against the training worlds, not a probability. The threshold for this run is 95.5;
   the queue is everyone at or above it.
 - **Level.** Anchored to the budget, not to fixed bands: a customer selected for review is **Critical** as a

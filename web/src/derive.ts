@@ -1,7 +1,7 @@
 // Rules the UI applies itself, each in one place (frontend data plan, section 4). Every rule reads fields the API serves
 // and mirrors a server rule where one exists. Nothing here changes a score, a rank or a selection.
 import type { Customer, Dataset, GateOutcome, Run, Style, Tier, WorkflowState } from "./api";
-import { ist } from "./components/ui";
+import { ist, shortId } from "./components/ui";
 
 /** The dataset as the run strip names it: world and purpose. */
 export const datasetName = (run: Run, dataset?: Dataset | null) => (dataset ? `${run.world_id} · ${dataset.purpose.replaceAll("_", " ")}` : run.world_id);
@@ -62,11 +62,17 @@ export const CLEARED_REASON: Record<NonNullable<Customer["cleared_reason"]>, str
   below_threshold: "below the review threshold",
 };
 
-/** The case of a customer in a run, as the screens name it: a case is one customer in one run, so the identifier is the
- *  customer's own number (Penpot decision 1). "W5401-C03245" reads "CASE-03245". */
-export function caseId(customerId: string): string {
-  const tail = customerId.split("-").pop() ?? customerId;
-  return "CASE-" + tail.replace(/^C/i, "");
+/** A case is the review of one customer in one snapshot: it exists for a customer in that snapshot's review queue, or one
+ *  a reviewer acted on. A customer the gate leaves at Low or Warning with no review event is auto-logged and has none. */
+export const hasCase = (customer: Pick<Customer, "workflow">) => customer.workflow.state !== "auto_logged";
+
+const YYMMDD = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "2-digit", month: "2-digit", day: "2-digit" });
+/** A case's identifier: the snapshot's date (IST, YYMMDD) and the customer's own number, so the same customer's cases on
+ *  two snapshots read apart and sort by date. "W5401-C03245" on the 09 Aug 2026 snapshot reads "CASE-260809-03245"; with
+ *  no cutoff to hand, the customer's number alone. */
+export function caseId(customerId: string, cutoff: string | null | undefined): string {
+  const tail = (customerId.split("-").pop() ?? customerId).replace(/^C/i, "");
+  return cutoff ? `CASE-${YYMMDD.format(new Date(cutoff)).replace(/\D/g, "")}-${tail}` : `CASE-${tail}`;
 }
 
 export const TIER_LABEL: Record<Tier, string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
@@ -165,6 +171,7 @@ export function inrLakh(value: number | null | undefined): string {
 type CaseLike = {
   run_id: string;
   world_id: string;
+  cutoff: string;
   model_id: string;
   customer: Customer;
   timeline: { event_type: string; observed_at: string; order_id: string | null; order_line_no: number | null; sku: string | null; quantity: number | null; reason_code: string | null; day_in_window: number | null; window_days: number | null; line_status: string | null; amount_inr: number | null }[];
@@ -182,6 +189,7 @@ export function caseSummary(data: CaseLike): string {
   const w = c.workflow;
   const lines = [
     "ARAI case hand-off",
+    `${hasCase(c) ? `Case ${caseId(c.customer_id, data.cutoff)}` : "No case (not in the review queue)"} / snapshot ${snapshotDate(data.cutoff)}`,
     `Customer ${c.customer_id} / world ${data.world_id} / run ${data.run_id} / model ${data.model_id}`,
     "Observed evidence for a human reviewer. It is not a finding of misconduct. Synthetic data only.",
     "",
@@ -252,6 +260,25 @@ export function latestSnapshotRun<T extends Pick<Run, "status" | "cutoff">>(runs
     if (!best || new Date(run.cutoff).getTime() > new Date(best.cutoff).getTime()) best = run;
   }
   return best;
+}
+
+/** The header's snapshot switcher: the newest succeeded run of each snapshot, each world's latest snapshot first. The run
+ *  being viewed stays in the list, named by its run, even when a newer run of its snapshot exists. */
+export function snapshotChoices<T extends Pick<Run, "run_id" | "status" | "cutoff" | "world_id">>(runs: T[], current?: string | null): { run: T; label: string }[] {
+  const newest = new Map<string, T>();
+  for (const run of runs) {           // newest first, so the first run of a snapshot is its newest
+    if (run.status !== "succeeded") continue;
+    const key = `${run.world_id}|${run.cutoff}`;
+    if (!newest.has(key)) newest.set(key, run);
+  }
+  const choices = [...newest.values()].map((run) => ({ run, label: `${run.world_id} / ${snapshotDate(run.cutoff)}` }));
+  const viewed = runs.find((run) => run.run_id === current && run.status === "succeeded");
+  if (viewed && !choices.some((choice) => choice.run.run_id === viewed.run_id)) {
+    choices.push({ run: viewed, label: `${viewed.world_id} / ${snapshotDate(viewed.cutoff)} / earlier run ${shortId(viewed.run_id, 12)}` });
+  }
+  return choices.sort(
+    (a, b) => a.run.world_id.localeCompare(b.run.world_id) || new Date(b.run.cutoff).getTime() - new Date(a.run.cutoff).getTime(),
+  );
 }
 
 // ---------------------------------------------------------------- dashboard periods (contract 3.1.0)

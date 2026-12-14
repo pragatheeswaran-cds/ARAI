@@ -166,6 +166,11 @@ ul.facts { margin: 0 0 12px; padding-left: 20px; line-height: 1.9; }
 .runstrip strong { color: var(--ink); }
 .runstrip label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; margin-left: auto; }
 .runstrip input { padding: 5px 8px; font-size: 12px; }
+.switcher { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; }
+.switcher select { padding: 4px 8px; font-size: 12px; max-width: 100%; }
+.scoring-notice { margin-bottom: 20px; }
+.scoring-notice progress { display: inline-block; vertical-align: middle; margin: 0 0 0 10px; }
+.scoring-notice small { display: block; margin-top: 4px; }
 .band { border: 1px solid #ddc186; background: #fff7e3; border-radius: 7px; padding: 12px 16px; margin-bottom: 16px; }
 .band h3 { margin: 0 0 8px; }
 tr.member td:first-child { padding-left: 28px; }
@@ -303,6 +308,9 @@ table td:first-child strong, table td a.link { white-space: nowrap; }
 
 /* workspace pages and the bell (Penpot step 4) */
 .stats.five { grid-template-columns: repeat(5, 1fr); }
+.stats.two { grid-template-columns: repeat(2, 1fr); }
+.panel .stats.two { margin: 12px 0 18px; }
+.panel-head .period { display: inline-flex; align-items: center; gap: 8px; }
 .network { width: 100%; max-width: 460px; display: block; margin: 0 auto 8px; }
 .network a:focus-visible circle { stroke: #d39720; stroke-width: 3; }
 .bell { position: relative; }

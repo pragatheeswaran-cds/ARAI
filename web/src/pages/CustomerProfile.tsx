@@ -7,7 +7,7 @@ import { useWorkspace } from "../App";
 import { BLUE, Donut, HBars, LineChart, SLATE } from "../components/charts";
 import { Chips, StateBadge, TierBadge } from "../components/CustomerTable";
 import { Callout, LoadState, PageTitle, Panel, Row, Stat, ist, label, number, percent, rupees, useLoad } from "../components/ui";
-import { caseId, rawRate } from "../derive";
+import { caseId, hasCase, rawRate } from "../derive";
 
 type Event = Case["timeline"][number];
 const isReturn = (event: Event) => event.event_type !== "purchase";
@@ -85,8 +85,12 @@ export function CustomerProfile() {
               <Row name="Email">{c.contact.email ?? "not in this snapshot"}</Row>
               <Row name="Phone">{c.contact.phone ?? "not in this snapshot"}</Row>
               <Row name="Region">{c.contact.region ? label(c.contact.region) : "not in this snapshot"}</Row>
-              <Row name="Case" note="a case is this customer in this run">
-                <Link to={`/runs/${runId}/customers/${c.customer_id}`}>{caseId(c.customer_id)}</Link>
+              <Row name="Case" note="the review of this customer in this snapshot">
+                {hasCase(c) ? (
+                  <Link to={`/runs/${runId}/customers/${c.customer_id}`}>{caseId(c.customer_id, data.cutoff)}</Link>
+                ) : (
+                  <span className="muted">None: not in this snapshot's review queue</span>
+                )}
               </Row>
               <Row name="Status">
                 <StateBadge customer={c} compact />

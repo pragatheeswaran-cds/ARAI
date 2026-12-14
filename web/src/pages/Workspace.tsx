@@ -97,7 +97,7 @@ export function NetworkGraph() {
               claims on the same style matched within days. Hover a line or a circle for its details; select a circle to open the customer.
             </p>
             <Row name="Accounts">{number(chosen.size)}</Row>
-            <Row name="Selected for review">{number(chosen.selected_count)}</Row>
+            <Row name="Cases in queue">{number(chosen.selected_count)}</Row>
             <Row name="Matched claims between members">{number(chosen.coordinated_claim_matches)}</Row>
             <Row name="Units returned / bought">
               {number(chosen.requested_units)} / {number(chosen.purchased_units)} ({percent(chosen.purchased_units ? chosen.requested_units / chosen.purchased_units : null, 0)})
@@ -224,7 +224,7 @@ export function AuditLog() {
                     <td>{ACTION[r.kind]}</td>
                     <td>
                       <Link className="link" to={`/runs/${r.run_id}/customers/${r.customer_id}`}>
-                        {caseId(r.customer_id)}
+                        {caseId(r.customer_id, r.snapshot_cutoff)}
                       </Link>
                       <small>{r.customer_id}</small>
                     </td>

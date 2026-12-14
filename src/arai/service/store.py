@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,8 +16,10 @@ from pathlib import Path
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 
 MIGRATIONS = Path(__file__).with_name("migrations")
+POOL_MAX = 10  # per API process; the worker connects on its own. Well under PostgreSQL's default of 100 connections
 STAGES = ("queued", "validate", "features", "eligibility", "scoring", "evidence", "publish", "done")
 RESULT_TABLES = ("run_customers", "run_styles", "run_skus", "run_neighbors", "run_timeline", "run_customer_styles", "run_communities",
                  "run_attributions", "run_style_reasons")
@@ -132,12 +135,38 @@ def new_id(prefix: str) -> str:
 
 
 class Store:
-    def __init__(self, database_url: str):
+    def __init__(self, database_url: str, pooled: bool = False):
+        """`pooled` keeps connections open and reuses them, for the long-lived API process: a new connection costs about
+        180 ms on a laptop, against 1 to 2 ms for a query on an open one, and a page makes dozens. Short-lived stores (the
+        CLI, scripts, tests) connect per transaction and hold nothing open."""
         self.database_url = database_url
+        self._pool = None
+        self._pooled = pooled
+        self._pool_lock = threading.Lock()
+
+    def _connections(self) -> ConnectionPool:
+        if self._pool is None:
+            with self._pool_lock:
+                if self._pool is None:
+                    # check: a connection the database closed (a restart) is replaced before it is handed out
+                    self._pool = ConnectionPool(self.database_url, min_size=1, max_size=POOL_MAX, kwargs={"row_factory": dict_row},
+                                                check=ConnectionPool.check_connection, name="arai", open=True)
+        return self._pool
+
+    def close(self) -> None:
+        """Close the pooled connections, if any (the API's shutdown)."""
+        with self._pool_lock:
+            if self._pool is not None:
+                self._pool.close()
+                self._pool = None
 
     @contextmanager
     def transaction(self):
-        with psycopg.connect(self.database_url, row_factory=dict_row) as connection, connection.transaction():
+        if not self._pooled:
+            with psycopg.connect(self.database_url, row_factory=dict_row) as connection, connection.transaction():
+                yield connection
+            return
+        with self._connections().connection() as connection, connection.transaction():
             yield connection
 
     # ------------------------------------------------------------------ schema
@@ -246,21 +275,26 @@ class Store:
         """Refunds paid to the review set and to the set the return-rate rule would select, for the Overview; None for a run
         scored before line statuses were stored."""
         with self.transaction() as db:
-            known = db.execute("""SELECT bool_and(line_status IS NOT NULL) AS known FROM run_timeline
-                                  WHERE run_id = %s AND event_type <> 'purchase'""", (run_id,)).fetchone()["known"]
-            if known is False:
-                return None
-            out = {}
-            for name, column in (("review_set", "selected_for_review"), ("rule_set", "baseline_selected")):
-                row = db.execute(f"""SELECT (SELECT count(*) FROM run_customers WHERE run_id = %s AND {column}) AS customers,
-                                            coalesce(sum(t.amount_inr) FILTER (WHERE t.line_status = 'refunded'), 0) AS refunded,
-                                            coalesce(sum(t.amount_inr) FILTER (WHERE t.line_status = 'refunded'
-                                                                                 AND t.event_type = 'transaction_claim'), 0) AS claims
-                                     FROM run_timeline t JOIN run_customers c ON c.run_id = t.run_id AND c.customer_id = t.customer_id
-                                     WHERE t.run_id = %s AND t.event_type <> 'purchase' AND c.{column}""", (run_id, run_id)).fetchone()
-                out[name] = {"customers": int(row["customers"]), "refunded_inr": round(float(row["refunded"]), 2),
-                             "claim_refunded_inr": round(float(row["claims"]), 2)}
-        return out
+            counts = db.execute("""SELECT count(*) FILTER (WHERE selected_for_review) AS review_set,
+                                          count(*) FILTER (WHERE baseline_selected) AS rule_set
+                                   FROM run_customers WHERE run_id = %s""", (run_id,)).fetchone()
+            # one pass over the run's return lines for both sets (it was one scan each, and a third for `known`)
+            lines = db.execute("""SELECT bool_and(t.line_status IS NOT NULL) AS known,
+                                         coalesce(sum(t.amount_inr) FILTER (WHERE t.line_status = 'refunded' AND c.selected_for_review), 0)
+                                           AS review_set_refunded,
+                                         coalesce(sum(t.amount_inr) FILTER (WHERE t.line_status = 'refunded' AND c.selected_for_review
+                                                                              AND t.event_type = 'transaction_claim'), 0) AS review_set_claims,
+                                         coalesce(sum(t.amount_inr) FILTER (WHERE t.line_status = 'refunded' AND c.baseline_selected), 0)
+                                           AS rule_set_refunded,
+                                         coalesce(sum(t.amount_inr) FILTER (WHERE t.line_status = 'refunded' AND c.baseline_selected
+                                                                              AND t.event_type = 'transaction_claim'), 0) AS rule_set_claims
+                                  FROM run_timeline t JOIN run_customers c ON c.run_id = t.run_id AND c.customer_id = t.customer_id
+                                  WHERE t.run_id = %s AND t.event_type <> 'purchase'""", (run_id,)).fetchone()
+        if lines["known"] is False:
+            return None
+        return {name: {"customers": int(counts[name]), "refunded_inr": round(float(lines[name + "_refunded"]), 2),
+                       "claim_refunded_inr": round(float(lines[name + "_claims"]), 2)}
+                for name in ("review_set", "rule_set")}
 
     # ------------------------------------------------------------------ demo housekeeping (arai db-clean)
     def counts(self) -> dict:

@@ -96,6 +96,50 @@ function Stepper({ run }: { run: Run }) {
   );
 }
 
+/** A dataset's row while its run is waiting or being scored: where it is, in place of the Score button. */
+function RunProgress({ run }: { run: Run }) {
+  return (
+    <div role="status">
+      <Badge text={run.status === "queued" ? "waiting to score" : "scoring"} tone="gray" />
+      <small>
+        {run.status === "queued" ? "Waiting for the scoring worker" : `stage: ${label(run.stage)}`}
+        <progress value={run.progress} max={1} aria-label="Scoring progress" />
+      </small>
+    </div>
+  );
+}
+
+/** The run this page started, followed from accepted to its end: what is happening, then where its results are. */
+function ScoringNotice({ run, onClose }: { run: Run; onClose: () => void }) {
+  const name = `${run.world_id} snapshot ${snapshotDate(run.cutoff)}`;
+  const active = run.status === "queued" || run.status === "running";
+  return (
+    <div className="callout scoring-notice" role="status">
+      {active ? (
+        <>
+          <strong>Scoring {name}</strong> / {run.status === "queued" ? "waiting for the scoring worker" : `stage: ${label(run.stage)}`}
+          <progress value={run.progress} max={1} aria-label="Scoring progress" />
+          <small>This takes a minute or two. You can leave this page; the run carries on.</small>
+        </>
+      ) : run.status === "succeeded" ? (
+        <>
+          <strong>{name} is scored</strong> / {number(run.selected_count)} customers selected for review of {number(run.eligible_count)} eligible.{" "}
+          <Link to={`/runs/${run.run_id}/customers`}>View results</Link>
+        </>
+      ) : (
+        <>
+          <strong>Scoring {name} stopped</strong> / {run.error?.message ?? run.status}. Retry it under Runs.
+        </>
+      )}{" "}
+      {!active && (
+        <button type="button" className="quiet" onClick={onClose}>
+          Dismiss
+        </button>
+      )}
+    </div>
+  );
+}
+
 function RunRow({ run, onRetry, onCancel, manage }: { run: Run; onRetry: (run: Run) => void; onCancel: (run: Run) => void; manage: boolean }) {
   const cancelled = run.status === "interrupted" && run.error?.error_code === "cancelled"; // stopped on purpose, not a failure
   const tone = run.status === "succeeded" ? "green" : cancelled ? "gray" : run.status === "failed" || run.status === "interrupted" ? "amber" : "gray";
@@ -131,7 +175,7 @@ function RunRow({ run, onRetry, onCancel, manage }: { run: Run; onRetry: (run: R
       <td>
         {run.status === "succeeded" ? (
           <>
-            {number(run.eligible_count)} scored / {number(run.selected_count)} alerts
+            {number(run.eligible_count)} scored / {number(run.selected_count)} cases in queue
             <small>
               {number(run.excluded_count)} unranked / {run.ring_count ?? 0} ring(s) in {run.community_count ?? 0} linked group(s) / {run.styles_with_verdict ?? 0} style(s) with a
               verdict
@@ -175,36 +219,67 @@ function RunRow({ run, onRetry, onCancel, manage }: { run: Run; onRetry: (run: R
 }
 
 export function Datasets() {
-  const { health, runs, reload } = useWorkspace();
+  const workspace = useWorkspace();
+  const { runs, reload, reloading } = workspace;
   const manage = useSession().can("manage"); // datasets and runs are the admin's (contract 1.16.0)
   const datasets = useLoad(() => allPages<Dataset>((cursor) => api.datasets(cursor)), []);
+  // readiness asked here on its own: the workspace's answer waits for every run and dataset page and is not asked again
+  const checked = useLoad(() => api.health(), []);
+  const health = checked.data ?? workspace.health;
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false); // a second click before the first re-renders is the same submission
+  const [starting, setStarting] = useState<string | null>(null); // the dataset whose run is being submitted
+  const [launched, setLaunched] = useState<Run | null>(null); // the run this page started last, followed until it ends
   const keys = useRef(new Map<string, string>()); // one idempotency key per intended submission, reused if it is retried
   const active = runs.some((run) => run.status === "queued" || run.status === "running");
   useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(reload, POLL_MS);
-    return () => clearInterval(timer);
-  }, [active, reload]);
+    if (!active || reloading) return; // the next look starts two seconds after the last one answered, never on top of it
+    const timer = setTimeout(reload, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [active, reloading, reload]);
 
   const submit = async (datasetId: string, modelId?: string) => {
-    if (busy) return; // a double click is one submission
+    if (submitting.current) return; // a double click is one submission
+    submitting.current = true;
     const slot = `${datasetId}|${modelId ?? "active"}`;
     if (!keys.current.has(slot)) keys.current.set(slot, newKey());
     setBusy(true);
+    setStarting(datasetId);
     setError(null);
     try {
-      await api.submitRun(datasetId, keys.current.get(slot)!, modelId);
+      setLaunched(await api.submitRun(datasetId, keys.current.get(slot)!, modelId));
       keys.current.delete(slot); // accepted: the next click is a new submission
       reload();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure : new ApiError(0, null));
     } finally {
+      submitting.current = false;
       setBusy(false);
+      setStarting(null);
     }
   };
+  /** The run of a dataset being scored now: from the run list, or the one just accepted that the list does not show yet. */
+  const scoring = (datasetId: string): Run | null => {
+    const live = runs.find((run) => run.dataset_id === datasetId && (run.status === "queued" || run.status === "running"));
+    if (live) return live;
+    return launched && launched.dataset_id === datasetId && !runs.some((run) => run.run_id === launched.run_id) ? launched : null;
+  };
+  const lastScored = (datasetId: string) => runs.find((run) => run.dataset_id === datasetId && run.status === "succeeded"); // newest first
+  const score = (dataset: Dataset) => {
+    const last = lastScored(dataset.dataset_id);
+    const name = `${dataset.world_id} snapshot ${snapshotDate(dataset.cutoff)}`;
+    if (last && !window.confirm(`${name} was already scored on ${ist(last.completed_at)}. Score it again? A new run is added; the earlier results stay.`)) return;
+    void submit(dataset.dataset_id);
+  };
+  const followed = launched ? runs.find((run) => run.run_id === launched.run_id) ?? launched : null;
   const ready = !!health?.scoring_ready;
+  const blocked = !!health && !ready; // unknown is not blocked: the server refuses a run itself when nothing can score it
+  useEffect(() => {
+    if (ready || checked.loading) return; // not reached or not ready yet: ask again, once the last answer is in
+    const timer = setTimeout(checked.reload, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [ready, checked.loading, checked.reload]);
   const scored = new Set(runs.map((run) => run.dataset_id)); // a dataset with a run is kept; the server refuses otherwise too
   const remove = async (dataset: Dataset) => {
     if (!window.confirm(`Remove the registered snapshot of world ${dataset.world_id}? Its files are deleted; nothing was scored on it.`)) return;
@@ -236,7 +311,7 @@ export function Datasets() {
           {manage ? <Upload onRegistered={datasets.reload} /> : <p className="muted">Registering and scoring snapshots need the admin role.</p>}
         </Panel>
         <Panel title="Scoring readiness">
-          <Row name="Service">{health ? "Reachable" : "Not reachable"}</Row>
+          <Row name="Service">{health ? "Reachable" : checked.loading ? "Checking..." : "Not reachable"}</Row>
           <Row name="Scoring bundle" note="A run binds this bundle when it is submitted">
             {!health ? "unknown" : !ready ? "None valid: scoring blocked" : health.model_kind === "baseline_fallback" ? "Return-rate baseline" : `Promoted ${label(health.model_kind ?? "")} model`}
           </Row>
@@ -251,6 +326,7 @@ export function Datasets() {
         </Panel>
       </div>
       {error && <ErrorBox error={error} />}
+      {followed && <ScoringNotice run={followed} onClose={() => setLaunched(null)} />}
       <Panel title="Registered datasets">
         <LoadState state={datasets} empty={!!datasets.data && datasets.data.length === 0}>
           No dataset is registered yet.
@@ -289,14 +365,25 @@ export function Datasets() {
                     </td>
                     <td title={dataset.manifest_hash}>{shortId(dataset.manifest_hash, 16)}</td>
                     <td>
-                      {manage ? (
-                        <button type="button" className="primary" disabled={!ready || busy} onClick={() => submit(dataset.dataset_id)}>
-                          Score with the active bundle
-                        </button>
-                      ) : (
+                      {!manage ? (
                         <small>Scoring needs the admin role.</small>
+                      ) : scoring(dataset.dataset_id) ? (
+                        <RunProgress run={scoring(dataset.dataset_id)!} />
+                      ) : (
+                        <>
+                          <button type="button" className="primary" disabled={blocked || busy} onClick={() => score(dataset)}>
+                            {starting === dataset.dataset_id ? "Starting..." : lastScored(dataset.dataset_id) ? "Score again" : "Score with the active bundle"}
+                          </button>
+                          {lastScored(dataset.dataset_id) && (
+                            <small>
+                              Scored {ist(lastScored(dataset.dataset_id)!.completed_at)} /{" "}
+                              <Link to={`/runs/${lastScored(dataset.dataset_id)!.run_id}/customers`}>View results</Link>
+                            </small>
+                          )}
+                        </>
                       )}
-                      {manage && !ready && <small>Blocked: no valid scoring bundle.</small>}
+                      {manage && blocked && <small>Blocked: no valid scoring bundle.</small>}
+                      {manage && !health && <small>Checking scoring readiness...</small>}
                       {manage && !scored.has(dataset.dataset_id) && (
                         <button type="button" className="quiet" onClick={() => remove(dataset)} title="Only a dataset nothing was scored on can be removed">
                           Remove

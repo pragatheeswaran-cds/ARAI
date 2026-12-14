@@ -44,8 +44,8 @@ Return activity that remains unusually high after accounting for relevant purcha
 A submitted return item awaiting the inspection stage at which prioritization occurs; its eventual inspection result is not yet available to that decision.
 
 **Case**:
-One customer in one scored run, as a unit of review. It carries the customer's own number (CASE-03245 for W5401-C03245); it is not a single return.
-_Avoid_: Using case for one return or one refund
+The review of one customer in one snapshot. A customer has a case there when they are in that snapshot's review queue, or when a reviewer acted on them; a customer the gate leaves at Low or Warning with no review event is auto-logged and has none. The identifier is the snapshot's date (IST, YYMMDD) and the customer's own number: CASE-260809-03245 for W5401-C03245 on the 09 Aug 2026 snapshot, so the same customer's cases on two snapshots read apart. It is not a single return.
+_Avoid_: Using case for one return or one refund; using case and customer as if they were the same (a customer is the person across snapshots); calling the queue's count "suspected customers", "total cases" or "alerts" (it is **cases in queue**)
 
 **Risk Level**:
 Where a customer stands against the review budget: Critical (selected for review and in a detected ring), High (selected for review otherwise), Medium (a score of 90 or above, not selected) and Low. A presentation rule over the results, not a model output.
