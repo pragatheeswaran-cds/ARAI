@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { API, ApiError, SIGNED_OUT_EVENT, allPages, api, setCsrfToken, type Dataset, type ExperimentSummary, type Health, type Me, type NotificationList, type Run } from "./api";
 import { ErrorBox, ModelDetailToggle, PageTitle, ist, number, shortId, useLoad, useModelDetail } from "./components/ui";
@@ -22,10 +22,13 @@ type Workspace = {
   experiment: ExperimentSummary | null;
   fallback: boolean;
   reload: () => void;
+  reloading: boolean; // a reload is under way: pollers wait for it instead of stacking another
   choose: (runId: string) => void; // the snapshot switcher: the run the pages without a run in their address show
 };
 
-const WorkspaceContext = createContext<Workspace>({ health: null, runs: [], run: null, dataset: null, experiment: null, fallback: false, reload: () => {}, choose: () => {} });
+const WorkspaceContext = createContext<Workspace>({
+  health: null, runs: [], run: null, dataset: null, experiment: null, fallback: false, reload: () => {}, reloading: false, choose: () => {},
+});
 export const useWorkspace = () => useContext(WorkspaceContext);
 
 /** Who is signed in (contract 1.16.0, AM-69): from the session, never typed. `can` reads the user's permissions. */
@@ -534,13 +537,16 @@ function Workbench() {
   useEffect(() => {
     if (urlRunId) choose(urlRunId); // a run opened by its address (View results, a notification) becomes the choice
   }, [urlRunId, choose]);
+  // what the last reload brought: a request that fails keeps it, rather than showing every run gone until the next one
+  const last = useRef<{ runs: Run[]; datasets: Dataset[] } | null>(null);
   const loaded = useLoad(async () => {
     const [health, runs, experiments, datasets] = await Promise.all([
       api.health().catch(() => null),
-      allPages((cursor) => api.runs(undefined, cursor), 5).catch(() => [] as Run[]),
+      allPages((cursor) => api.runs(undefined, cursor), 5).catch(() => last.current?.runs ?? ([] as Run[])),
       api.experiments().catch(() => ({ items: [] as ExperimentSummary[], next_cursor: null })),
-      allPages((cursor) => api.datasets(cursor), 5).catch(() => [] as Dataset[]),
+      allPages((cursor) => api.datasets(cursor), 5).catch(() => last.current?.datasets ?? ([] as Dataset[])),
     ]);
+    last.current = { runs, datasets };
     return { health, runs, datasets, experiment: experiments.items.at(-1) ?? null };
   }, []);
   const workspace = useMemo<Workspace>(() => {
@@ -557,9 +563,10 @@ function Workbench() {
       experiment: loaded.data?.experiment ?? null,
       fallback: run ? run.model_kind === "baseline_fallback" : !!health && !health.promoted_model_ready,
       reload: loaded.reload,
+      reloading: loaded.loading,
       choose,
     };
-  }, [loaded.data, loaded.reload, urlRunId, chosen, choose]);
+  }, [loaded.data, loaded.reload, loaded.loading, urlRunId, chosen, choose]);
 
   return (
     <WorkspaceContext.Provider value={workspace}>

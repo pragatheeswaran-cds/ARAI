@@ -227,9 +227,10 @@ class Service:
     """Shared state of one API process."""
 
     def __init__(self, config: ServiceConfig):
-        self.config, self.store = config, Store(config.database_url)
+        self.config, self.store = config, Store(config.database_url, pooled=True)
         self.auth = auth.Auth(config, self.store)
         self._active_cache: tuple | None = None
+        self._refunds: dict[str, dict | None] = {}  # by run: a succeeded run's results never change
         self.worker_thread = None
 
     def _active_signature(self, pointer: dict | None) -> tuple:
@@ -271,8 +272,10 @@ class Service:
     def run_body(self, row: dict) -> dict:
         """A run as the contract shows it, with the warnings recorded when it was scored."""
         succeeded = row["status"] == "succeeded" and row["summary"] is not None
+        if succeeded and row["id"] not in self._refunds:
+            self._refunds[row["id"]] = self.store.run_refunds(row["id"])
         return run_body(row, row["summary"] if row["status"] == "succeeded" else None, views.memo_progress(self.store, row),
-                        self.store.run_refunds(row["id"]) if succeeded else None,
+                        self._refunds[row["id"]] if succeeded else None,
                         views.snapshot_comparison(self.store, row) if succeeded else None)
 
     def succeeded_run(self, run_id: str) -> dict:
@@ -309,6 +312,8 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
         yield
         if stop:
             stop.set()
+            service.worker_thread.join(timeout=30)        # it shares the pool: let it finish its stage first
+        service.store.close()
 
     app = FastAPI(title="ARAI development API", version="1.12.0", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.service = service
