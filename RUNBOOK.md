@@ -1142,9 +1142,15 @@ the new screens show, a reload of the demonstration data. These are the steps as
 root on `main`, with a profile for account 819717422656 (`aws login --profile arai --region ap-south-1`, then
 `$env:AWS_PROFILE = "arai"; $env:AWS_DEFAULT_REGION = "ap-south-1"`).
 
+**Release only from `main`.** The VM runs `main` and nothing else. A change on a branch is merged into `main` first
+(a pull request on GitHub), and the release is `main`'s HEAD as GitHub has it; a feature branch is never archived or
+deployed to the VM, not even to try it out (try it locally, section 2). If step 0 below does not show `main` level with
+`origin/main` and a clean tree, stop.
+
 ```powershell
-# 0. what will be released: the committed tree of main
+# 0. what will be released: the committed tree of main, level with GitHub
 git checkout main; git pull; git status --short        # nothing to commit, apart from untracked files
+git status -sb | Select-Object -First 1                # ## main...origin/main, with no [ahead] or [behind]
 $bucket = "s3://arai-819717422656-ap-south-1"
 $id = aws cloudformation describe-stacks --stack-name arai-demo --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue" --output text
 
