@@ -308,6 +308,9 @@ table td:first-child strong, table td a.link { white-space: nowrap; }
 
 /* workspace pages and the bell (Penpot step 4) */
 .stats.five { grid-template-columns: repeat(5, 1fr); }
+.stats.two { grid-template-columns: repeat(2, 1fr); }
+.panel .stats.two { margin: 12px 0 18px; }
+.panel-head .period { display: inline-flex; align-items: center; gap: 8px; }
 .network { width: 100%; max-width: 460px; display: block; margin: 0 auto 8px; }
 .network a:focus-visible circle { stroke: #d39720; stroke-width: 3; }
 .bell { position: relative; }

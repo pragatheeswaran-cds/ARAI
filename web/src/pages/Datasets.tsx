@@ -175,7 +175,7 @@ function RunRow({ run, onRetry, onCancel, manage }: { run: Run; onRetry: (run: R
       <td>
         {run.status === "succeeded" ? (
           <>
-            {number(run.eligible_count)} scored / {number(run.selected_count)} alerts
+            {number(run.eligible_count)} scored / {number(run.selected_count)} cases in queue
             <small>
               {number(run.excluded_count)} unranked / {run.ring_count ?? 0} ring(s) in {run.community_count ?? 0} linked group(s) / {run.styles_with_verdict ?? 0} style(s) with a
               verdict

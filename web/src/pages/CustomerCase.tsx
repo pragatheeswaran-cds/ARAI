@@ -5,7 +5,7 @@ import { useSession, useWorkspace } from "../App";
 import { Chips, GateBadge, SCORE_HELP, StateBadge, TierBadge, workflowNote } from "../components/CustomerTable";
 
 import { Badge, Callout, CopyId, ErrorBox, LoadState, PageTitle, Panel, Row, ist, label, number, percent, rupees, shortId, useLoad, useModelDetail } from "../components/ui";
-import { CLEARED_REASON, GATE_HELP, GATE_LABEL, GATE_MEANING, OUTCOME_LABEL, STATE_LABEL, TIER_LABEL, caseId, caseSummary, clearedHeavyReturner, earlierDecisionNote, historyNote, notObserved, rawRate, snapshotDate } from "../derive";
+import { CLEARED_REASON, GATE_HELP, GATE_LABEL, GATE_MEANING, OUTCOME_LABEL, STATE_LABEL, TIER_LABEL, caseId, caseSummary, clearedHeavyReturner, earlierDecisionNote, hasCase, historyNote, notObserved, rawRate, snapshotDate } from "../derive";
 
 /** A family counts as carrying the score when a typical customer's values there move it by a point or more. */
 const LEANS_ON = 1;
@@ -879,7 +879,8 @@ export function CustomerCase() {
         Back to Risk Queue
       </Link>
       <PageTitle title="Investigation Details">
-        {caseId(customerId)} / customer {customerId} <CopyId id={customerId} showId={false} />. Observed evidence for a human reviewer; it is not a
+        {c && hasCase(c) ? `${caseId(customerId, data?.cutoff)} / customer ${customerId}` : `Customer ${customerId}`} <CopyId id={customerId} showId={false} />.
+        Observed evidence for a human reviewer; it is not a
         finding of misconduct.
       </PageTitle>
       <LoadState state={state} />
@@ -894,7 +895,7 @@ export function CustomerCase() {
                 const blob = new Blob([caseSummary(data)], { type: "text/plain;charset=utf-8" });
                 const link = document.createElement("a");
                 link.href = URL.createObjectURL(blob);
-                link.download = `arai-case-${c.customer_id}.txt`;
+                link.download = `arai-${hasCase(c) ? caseId(c.customer_id, data.cutoff) : c.customer_id}.txt`;
                 link.click();
                 URL.revokeObjectURL(link.href);
               }}
@@ -912,7 +913,7 @@ export function CustomerCase() {
           )}
           <div className="grid even">
             <Panel title="Case Summary" aside={<StateBadge customer={c} compact />}>
-              <Row name="Case ID">{caseId(c.customer_id)}</Row>
+              <Row name="Case ID">{hasCase(c) ? caseId(c.customer_id, data.cutoff) : <span className="muted">none: not in this snapshot's review queue</span>}</Row>
               <Row name="Customer ID">{c.customer_id}</Row>
               {(c.contact.region || detail) && <Row name="Region">{c.contact.region ? label(c.contact.region) : "not in this snapshot"}</Row>}
               <Row

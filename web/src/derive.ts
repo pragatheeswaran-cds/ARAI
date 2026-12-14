@@ -62,11 +62,17 @@ export const CLEARED_REASON: Record<NonNullable<Customer["cleared_reason"]>, str
   below_threshold: "below the review threshold",
 };
 
-/** The case of a customer in a run, as the screens name it: a case is one customer in one run, so the identifier is the
- *  customer's own number (Penpot decision 1). "W5401-C03245" reads "CASE-03245". */
-export function caseId(customerId: string): string {
-  const tail = customerId.split("-").pop() ?? customerId;
-  return "CASE-" + tail.replace(/^C/i, "");
+/** A case is the review of one customer in one snapshot: it exists for a customer in that snapshot's review queue, or one
+ *  a reviewer acted on. A customer the gate leaves at Low or Warning with no review event is auto-logged and has none. */
+export const hasCase = (customer: Pick<Customer, "workflow">) => customer.workflow.state !== "auto_logged";
+
+const YYMMDD = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "2-digit", month: "2-digit", day: "2-digit" });
+/** A case's identifier: the snapshot's date (IST, YYMMDD) and the customer's own number, so the same customer's cases on
+ *  two snapshots read apart and sort by date. "W5401-C03245" on the 09 Aug 2026 snapshot reads "CASE-260809-03245"; with
+ *  no cutoff to hand, the customer's number alone. */
+export function caseId(customerId: string, cutoff: string | null | undefined): string {
+  const tail = (customerId.split("-").pop() ?? customerId).replace(/^C/i, "");
+  return cutoff ? `CASE-${YYMMDD.format(new Date(cutoff)).replace(/\D/g, "")}-${tail}` : `CASE-${tail}`;
 }
 
 export const TIER_LABEL: Record<Tier, string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
@@ -165,6 +171,7 @@ export function inrLakh(value: number | null | undefined): string {
 type CaseLike = {
   run_id: string;
   world_id: string;
+  cutoff: string;
   model_id: string;
   customer: Customer;
   timeline: { event_type: string; observed_at: string; order_id: string | null; order_line_no: number | null; sku: string | null; quantity: number | null; reason_code: string | null; day_in_window: number | null; window_days: number | null; line_status: string | null; amount_inr: number | null }[];
@@ -182,6 +189,7 @@ export function caseSummary(data: CaseLike): string {
   const w = c.workflow;
   const lines = [
     "ARAI case hand-off",
+    `${hasCase(c) ? `Case ${caseId(c.customer_id, data.cutoff)}` : "No case (not in the review queue)"} / snapshot ${snapshotDate(data.cutoff)}`,
     `Customer ${c.customer_id} / world ${data.world_id} / run ${data.run_id} / model ${data.model_id}`,
     "Observed evidence for a human reviewer. It is not a finding of misconduct. Synthetic data only.",
     "",

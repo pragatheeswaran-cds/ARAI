@@ -141,7 +141,7 @@ function RunStrip({ run, dataset }: { run: Run; dataset: Dataset | null }) {
         Customers scored <strong>{number(run.eligible_count)}</strong> <span className="muted">(+{number(run.excluded_count)} unranked)</span>
       </span>
       <span>
-        Alerts in queue <strong>{number(run.selected_count)}</strong>
+        Cases in queue <strong>{number(run.selected_count)}</strong>
         {run.review_budget !== null && <span className="muted"> of {number(run.review_budget)} budget</span>}
       </span>
       {run.threshold_score !== null && (

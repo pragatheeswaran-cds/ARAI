@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Customer, Run, Style } from "./api";
-import { clearedHeavyReturner, earlierDecisionNote, groupByCommunity, headlinePair, historyNote, latestSnapshotRun, snapshotChoices, snapshotDate, stepper, thresholdFor } from "./derive";
+import { caseId, clearedHeavyReturner, hasCase,earlierDecisionNote, groupByCommunity, headlinePair, historyNote, latestSnapshotRun, snapshotChoices, snapshotDate, stepper, thresholdFor } from "./derive";
 
 const run = (over: Partial<Run>): Run =>
   ({
@@ -83,7 +83,7 @@ describe("contract 1.14.0 helpers", () => {
   it("builds a case hand-off with the evidence, the return lines and the notes, and no truth", async () => {
     const { caseSummary } = await import("./derive");
     const text = caseSummary({
-      run_id: "run-1", world_id: "W1", model_id: "m-1",
+      run_id: "run-1", world_id: "W1", model_id: "m-1", cutoff: "2026-08-09T18:29:59Z",
       customer: {
         customer_id: "W1-C1", rank: 3, risk_score: 99.5, tier: "HIGH", gate_outcome: "HOLD", baseline_rank: 900, baseline_selected: false,
         basket_expectation: { actual_units: 12, purchased_units: 29, expected_units: 5.7, sd: 2, band_low: 1.5, band_high: 10, z: 2.9 },
@@ -98,7 +98,7 @@ describe("contract 1.14.0 helpers", () => {
       wardrobing: { status: "possible" }, community: { id: "W1-LX", kind: "ring", size: 3 },
       reviews: [{ created_at: "2026-10-15T10:00:00Z", reviewer_name: "Asha", kind: "open", disposition: "needs_investigation", note: "Checked the timing." }],
     });
-    expect(text).toContain("Customer W1-C1 / world W1 / run run-1");
+    expect(text).toContain("Case CASE-260809-1 / snapshot 09 Aug 2026\nCustomer W1-C1 / world W1 / run run-1");
     expect(text).toContain("not a finding of misconduct");
     expect(text).toContain("Requested 12 of 29 mature units; expected 5.7 (normal band 1.5 to 10.0)");
     expect(text).toContain("Refunds paid INR 12,345, of which INR 2,000 on transaction claims");
@@ -143,6 +143,14 @@ describe("snapshots of one world (contract 1.15.0)", () => {
     ];
     expect(latestSnapshotRun(runs)?.run_id).toBe("sep");
     expect(latestSnapshotRun([])).toBeNull();
+  });
+  it("names a case by its snapshot and the customer, and gives an auto-logged customer none", () => {
+    expect(caseId("W5401-C03245", "2026-08-09T18:29:59Z")).toBe("CASE-260809-03245");
+    expect(caseId("W5401-C03245", "2026-09-09T18:29:59Z")).toBe("CASE-260909-03245"); // the same customer, the next snapshot's case
+    expect(caseId("W5401-C03245", null)).toBe("CASE-03245");
+    expect(hasCase({ workflow: { state: "new" } } as Customer)).toBe(true);
+    expect(hasCase({ workflow: { state: "closed" } } as Customer)).toBe(true);
+    expect(hasCase({ workflow: { state: "auto_logged" } } as Customer)).toBe(false);
   });
   it("offers each snapshot once in the switcher, by its newest succeeded run, and keeps the run being viewed", () => {
     const runs = [

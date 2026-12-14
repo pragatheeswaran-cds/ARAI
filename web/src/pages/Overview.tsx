@@ -85,47 +85,55 @@ export function Overview() {
       <LoadState state={dashboard} />
       {insights && (
         <>
-          <div className="filters">
-            <label>
-              Period
-              <select value={range} onChange={(e) => setRange(Number(e.target.value))}>
-                {RANGES.map(([days, text]) => (
-                  <option key={days} value={days}>
-                    {text}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="small">
-              Up to {ist(end + "T12:00:00Z", false)}, the snapshot's last day. Risk levels and the queue are as of the snapshot, whatever the period.
-            </span>
-          </div>
           {!insights.available && (
             <Callout>This run was scored before daily figures were stored. Score the snapshot again (Configuration) to see trends, channels and categories.</Callout>
           )}
-          <div className="stats">
-            <Stat
-              name="Total Returns"
-              value={number(period?.current.return_lines ?? 0)}
-              note={[change(period?.current.return_lines ?? 0, period?.previous?.return_lines), versus].filter(Boolean).join(" ") || "return lines requested"}
-            />
-            <Stat
-              name="Suspected Return Rate"
-              value={percent(currentRate)}
-              note={
-                currentRate !== null && previousRate !== null
-                  ? `${points(currentRate - previousRate)} ${versus}`
-                  : "share of return lines from customers selected for review"
-              }
-            />
-            <Stat name="Suspected Customers" value={number(selected)} note="selected for review in this snapshot" />
+          {/* as of the snapshot: the queue and the closed cases, whatever period is chosen below */}
+          <div className="stats two">
+            <Stat name="Cases in queue" value={number(selected)} note="customers selected for review in this snapshot" />
             <Stat
               name="False Positive Rate"
               value={closed ? percent((outcomes!.cleared + outcomes!.not_confirmed) / closed) : "n/a"}
               note={closed ? `${number(outcomes!.cleared + outcomes!.not_confirmed)} of ${number(closed)} closed cases were cleared or not confirmed` : "no case has been closed yet"}
             />
           </div>
-          <Panel title="Suspected Loss Trend" aside={<span className="small muted">refunds paid to customers selected for review, by day</span>}>
+          <Panel
+            title="Returns over time"
+            aside={
+              <label className="period">
+                Period
+                <select value={range} onChange={(e) => setRange(Number(e.target.value))}>
+                  {RANGES.map(([days, text]) => (
+                    <option key={days} value={days}>
+                      {text}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            }
+          >
+            <p className="small muted">
+              The period sets the two figures and the chart in this panel, up to {ist(end + "T12:00:00Z", false)}, the snapshot's last day. "Suspected"
+              means the customers in this snapshot's queue, applied to every day of the period: a change against the previous period shows how much of
+              each period's returns came from today's queue, not what was flagged at the time.
+            </p>
+            <div className="stats two">
+              <Stat
+                name="Total Returns"
+                value={number(period?.current.return_lines ?? 0)}
+                note={[change(period?.current.return_lines ?? 0, period?.previous?.return_lines), versus].filter(Boolean).join(" ") || "return lines requested"}
+              />
+              <Stat
+                name="Suspected Return Rate"
+                value={percent(currentRate)}
+                note={
+                  currentRate !== null && previousRate !== null
+                    ? `${points(currentRate - previousRate)} ${versus}`
+                    : "share of return lines from customers in the queue"
+                }
+              />
+            </div>
+            <h3>Suspected loss: refunds paid to customers in the queue, by day</h3>
             {period && (
               <LineChart
                 label="Refunds paid to customers selected for review, by day"
@@ -195,7 +203,7 @@ export function Overview() {
       <div className="stats">
         <Stat name="Eligible customers" value={number(eligible)} note="At least 3 mature sale lines" />
         <Stat
-          name="Selected for review"
+          name="Cases in queue"
           value={number(selected)}
           note={eligible ? `Top 5% of eligible, rounded up (${percent(selected / eligible)})` : "No eligible customer"}
         />
