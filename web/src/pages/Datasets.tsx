@@ -175,9 +175,13 @@ function RunRow({ run, onRetry, onCancel, manage }: { run: Run; onRetry: (run: R
 }
 
 export function Datasets() {
-  const { health, runs, reload } = useWorkspace();
+  const workspace = useWorkspace();
+  const { runs, reload } = workspace;
   const manage = useSession().can("manage"); // datasets and runs are the admin's (contract 1.16.0)
   const datasets = useLoad(() => allPages<Dataset>((cursor) => api.datasets(cursor)), []);
+  // readiness asked here on its own: the workspace's answer waits for every run and dataset page and is not asked again
+  const checked = useLoad(() => api.health(), []);
+  const health = checked.data ?? workspace.health;
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const keys = useRef(new Map<string, string>()); // one idempotency key per intended submission, reused if it is retried
@@ -205,6 +209,12 @@ export function Datasets() {
     }
   };
   const ready = !!health?.scoring_ready;
+  const blocked = !!health && !ready; // unknown is not blocked: the server refuses a run itself when nothing can score it
+  useEffect(() => {
+    if (ready) return;
+    const timer = setInterval(checked.reload, POLL_MS); // not reached or not ready yet: ask again until it is
+    return () => clearInterval(timer);
+  }, [ready, checked.reload]);
   const scored = new Set(runs.map((run) => run.dataset_id)); // a dataset with a run is kept; the server refuses otherwise too
   const remove = async (dataset: Dataset) => {
     if (!window.confirm(`Remove the registered snapshot of world ${dataset.world_id}? Its files are deleted; nothing was scored on it.`)) return;
@@ -236,7 +246,7 @@ export function Datasets() {
           {manage ? <Upload onRegistered={datasets.reload} /> : <p className="muted">Registering and scoring snapshots need the admin role.</p>}
         </Panel>
         <Panel title="Scoring readiness">
-          <Row name="Service">{health ? "Reachable" : "Not reachable"}</Row>
+          <Row name="Service">{health ? "Reachable" : checked.loading ? "Checking..." : "Not reachable"}</Row>
           <Row name="Scoring bundle" note="A run binds this bundle when it is submitted">
             {!health ? "unknown" : !ready ? "None valid: scoring blocked" : health.model_kind === "baseline_fallback" ? "Return-rate baseline" : `Promoted ${label(health.model_kind ?? "")} model`}
           </Row>
@@ -290,13 +300,14 @@ export function Datasets() {
                     <td title={dataset.manifest_hash}>{shortId(dataset.manifest_hash, 16)}</td>
                     <td>
                       {manage ? (
-                        <button type="button" className="primary" disabled={!ready || busy} onClick={() => submit(dataset.dataset_id)}>
+                        <button type="button" className="primary" disabled={blocked || busy} onClick={() => submit(dataset.dataset_id)}>
                           Score with the active bundle
                         </button>
                       ) : (
                         <small>Scoring needs the admin role.</small>
                       )}
-                      {manage && !ready && <small>Blocked: no valid scoring bundle.</small>}
+                      {manage && blocked && <small>Blocked: no valid scoring bundle.</small>}
+                      {manage && !health && <small>Checking scoring readiness...</small>}
                       {manage && !scored.has(dataset.dataset_id) && (
                         <button type="button" className="quiet" onClick={() => remove(dataset)} title="Only a dataset nothing was scored on can be removed">
                           Remove

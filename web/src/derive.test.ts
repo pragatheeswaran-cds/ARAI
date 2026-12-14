@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Customer, Run, Style } from "./api";
-import { clearedHeavyReturner, earlierDecisionNote, groupByCommunity, headlinePair, historyNote, latestSnapshotRun, snapshotDate, stepper, thresholdFor } from "./derive";
+import { clearedHeavyReturner, earlierDecisionNote, groupByCommunity, headlinePair, historyNote, latestSnapshotRun, snapshotChoices, snapshotDate, stepper, thresholdFor } from "./derive";
 
 const run = (over: Partial<Run>): Run =>
   ({
@@ -143,5 +143,22 @@ describe("snapshots of one world (contract 1.15.0)", () => {
     ];
     expect(latestSnapshotRun(runs)?.run_id).toBe("sep");
     expect(latestSnapshotRun([])).toBeNull();
+  });
+  it("offers each snapshot once in the switcher, by its newest succeeded run, and keeps the run being viewed", () => {
+    const runs = [
+      { run_id: "aug-rescore", status: "succeeded" as const, cutoff: "2026-08-09T18:29:59Z", world_id: "W5401" },
+      { run_id: "sep-running", status: "running" as const, cutoff: "2026-10-09T18:29:59Z", world_id: "W5401" },
+      { run_id: "sep", status: "succeeded" as const, cutoff: "2026-10-09T18:29:59Z", world_id: "W5401" },
+      { run_id: "aug-first", status: "succeeded" as const, cutoff: "2026-08-09T18:29:59Z", world_id: "W5401" },
+      { run_id: "other", status: "succeeded" as const, cutoff: "2026-07-09T18:29:59Z", world_id: "W5201" },
+    ];
+    expect(snapshotChoices(runs).map((c) => [c.run.run_id, c.label])).toEqual([
+      ["other", "W5201 / 09 Jul 2026"],
+      ["sep", "W5401 / 09 Oct 2026"],
+      ["aug-rescore", "W5401 / 09 Aug 2026"],
+    ]);
+    expect(snapshotChoices(runs, "aug-first").map((c) => c.run.run_id)).toEqual(["other", "sep", "aug-rescore", "aug-first"]);
+    expect(snapshotChoices(runs, "aug-first").at(-1)?.label).toBe("W5401 / 09 Aug 2026 / earlier run aug-first");
+    expect(snapshotChoices(runs, "sep-running")).toHaveLength(3);
   });
 });

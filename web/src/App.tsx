@@ -1,8 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { NavLink, Navigate, Route, Routes, useLocation, useMatch } from "react-router-dom";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { API, ApiError, SIGNED_OUT_EVENT, allPages, api, setCsrfToken, type Dataset, type ExperimentSummary, type Health, type Me, type NotificationList, type Run } from "./api";
 import { ErrorBox, ModelDetailToggle, PageTitle, ist, number, shortId, useLoad, useModelDetail } from "./components/ui";
-import { datasetName, latestSnapshotRun } from "./derive";
+import { datasetName, latestSnapshotRun, snapshotChoices } from "./derive";
 import { CustomerCase } from "./pages/CustomerCase";
 import { CustomerProfile, CustomerSearch } from "./pages/CustomerProfile";
 import { AuditLog, Investigations, NetworkGraph, Profile } from "./pages/Workspace";
@@ -22,9 +22,10 @@ type Workspace = {
   experiment: ExperimentSummary | null;
   fallback: boolean;
   reload: () => void;
+  choose: (runId: string) => void; // the snapshot switcher: the run the pages without a run in their address show
 };
 
-const WorkspaceContext = createContext<Workspace>({ health: null, runs: [], run: null, dataset: null, experiment: null, fallback: false, reload: () => {} });
+const WorkspaceContext = createContext<Workspace>({ health: null, runs: [], run: null, dataset: null, experiment: null, fallback: false, reload: () => {}, choose: () => {} });
 export const useWorkspace = () => useContext(WorkspaceContext);
 
 /** Who is signed in (contract 1.16.0, AM-69): from the session, never typed. `can` reads the user's permissions. */
@@ -290,6 +291,32 @@ function RunContext({ run, modelLabel }: { run: Run; modelLabel: string }) {
   );
 }
 
+/** The header's snapshot switcher. On a run's page it opens the same page of the chosen run (a list, not one customer or
+ *  style, which may not be in it); elsewhere the page stays and shows the chosen run. */
+function SnapshotSwitcher({ run }: { run: Run }) {
+  const { runs, choose } = useWorkspace();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const choices = snapshotChoices(runs, run.run_id);
+  const change = (runId: string) => {
+    choose(runId);
+    const page = location.pathname.match(/^\/runs\/[^/]+\/([^/]+)/)?.[1];
+    if (page) navigate(`/runs/${runId}/${page}`);
+  };
+  return (
+    <label className="switcher small">
+      Snapshot
+      <select value={run.run_id} onChange={(e) => change(e.target.value)} aria-label="Snapshot shown">
+        {choices.map((choice) => (
+          <option key={choice.run.run_id} value={choice.run.run_id}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** Why the return-rate ranking is active, in the words the situation calls for. */
 export function fallbackReason(health: Health | null, experiment: ExperimentSummary | null): string | null {
   if (!health || health.promoted_model_ready) return null;
@@ -381,6 +408,7 @@ function Shell({ children }: { children: ReactNode }) {
             <div>
               <div className="small">Returns analyst workspace</div>
               <strong>{run ? `World ${run.world_id}` : "No scored run selected"}</strong>
+              {run && <SnapshotSwitcher run={run} />}
             </div>
             <div className="small context" aria-label="Run context">
               {run ? <RunContext run={run} modelLabel={modelLabel} /> : <strong>Register a dataset and score it to begin</strong>}
@@ -482,8 +510,30 @@ export default function App() {
   );
 }
 
+const CHOSEN_KEY = "arai.snapshotRun";
+function storedRun(): string | null {
+  try {
+    return window.sessionStorage.getItem(CHOSEN_KEY);
+  } catch {
+    return null; // nothing can be stored: the choice lasts until the page is left
+  }
+}
+
 function Workbench() {
   const match = useMatch("/runs/:runId/*");
+  const urlRunId = match?.params.runId;
+  const [chosen, setChosen] = useState<string | null>(storedRun);
+  const choose = useCallback((runId: string) => {
+    setChosen(runId);
+    try {
+      window.sessionStorage.setItem(CHOSEN_KEY, runId);
+    } catch {
+      // kept in memory only
+    }
+  }, []);
+  useEffect(() => {
+    if (urlRunId) choose(urlRunId); // a run opened by its address (View results, a notification) becomes the choice
+  }, [urlRunId, choose]);
   const loaded = useLoad(async () => {
     const [health, runs, experiments, datasets] = await Promise.all([
       api.health().catch(() => null),
@@ -495,8 +545,9 @@ function Workbench() {
   }, []);
   const workspace = useMemo<Workspace>(() => {
     const runs = loaded.data?.runs ?? [];
-    const fromUrl = match?.params.runId ? runs.find((r) => r.run_id === match.params.runId) : undefined;
-    const run = fromUrl ?? latestSnapshotRun(runs);
+    const fromUrl = urlRunId ? runs.find((r) => r.run_id === urlRunId) : undefined;
+    const fromChoice = runs.find((r) => r.run_id === chosen && r.status === "succeeded"); // a removed or unknown choice falls back
+    const run = fromUrl ?? fromChoice ?? latestSnapshotRun(runs);
     const health = loaded.data?.health ?? null;
     return {
       health,
@@ -506,8 +557,9 @@ function Workbench() {
       experiment: loaded.data?.experiment ?? null,
       fallback: run ? run.model_kind === "baseline_fallback" : !!health && !health.promoted_model_ready,
       reload: loaded.reload,
+      choose,
     };
-  }, [loaded.data, loaded.reload, match?.params.runId]);
+  }, [loaded.data, loaded.reload, urlRunId, chosen, choose]);
 
   return (
     <WorkspaceContext.Provider value={workspace}>

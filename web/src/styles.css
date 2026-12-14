@@ -166,6 +166,8 @@ ul.facts { margin: 0 0 12px; padding-left: 20px; line-height: 1.9; }
 .runstrip strong { color: var(--ink); }
 .runstrip label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; margin-left: auto; }
 .runstrip input { padding: 5px 8px; font-size: 12px; }
+.switcher { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; }
+.switcher select { padding: 4px 8px; font-size: 12px; max-width: 100%; }
 .band { border: 1px solid #ddc186; background: #fff7e3; border-radius: 7px; padding: 12px 16px; margin-bottom: 16px; }
 .band h3 { margin: 0 0 8px; }
 tr.member td:first-child { padding-left: 28px; }
