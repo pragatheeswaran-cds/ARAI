@@ -38,7 +38,7 @@ Three characters carry the demo:
 |---|---|---|
 | Priya, returns operations lead | Owns the review budget and wants to know what the queue costs in honest customers | Dashboard, Analytics |
 | Arjun, first-line reviewer | Works the queue, writes notes, opens cases, clears them or escalates them | Risk Queue, Investigation Details, Investigations |
-| Meera, lead | Closes escalated cases with the outcome the investigation team reports | Decision panel, the escalated band, the bell |
+| Meera, lead | Closes escalated cases with the outcome the investigation team reports | The decision dialog, the escalated band, the bell |
 
 Each character is a person of the development login with the matching role (since API contract 1.16.0): Priya is a
 viewer, Arjun a reviewer, Meera a reviewer and approver (the lead); Asha, Meera and Ravi wrote the August
@@ -312,60 +312,84 @@ lists the cases the signed-in person has open.
 
 Screenshots `05-case-evidence.png`, `06-case-returns.png`, `06-case-linked-accounts.png`, `07-case-notes.png`.
 
-Rank 1, score 99.99, risk level High, recommendation Hold. The page opens with **Case Summary** (case and customer
-identifiers, score and level, the snapshot) and **Financial Impact** (refunds paid, the part on transaction claims,
-units returned). The return-rate rule ranks this customer **553rd**: the rule
-would never have shown this case.
+Rank 1, score 99.99, risk level High, recommendation Hold. The head of the page names the case, the customer and
+the snapshot, with the status button and **Download case summary** at the right; five tabs run the full width
+underneath. The return-rate rule ranks this customer **553rd** (the Risk Queue shows that rank with Model detail
+on): the rule would never have shown this case.
 
 **Evidence tab, top to bottom:**
 
-- **Expected vs actual returns.** 12 units requested back of 29 purchased on mature sale lines, and INR 24,365
-  refunded, none of it on transaction claims (the **Refunds paid** row). A customer buying
-  the same products would be expected to request about 5.7, with a usual range of 1.5 to 10.0. The expectation is
-  built from what was bought, so a customer who buys fit-sensitive jeans is not punished for a jeans return rate.
-  Open **Why the expectation is where it is** to show the products behind the number.
-- **Why this score.** The panel first says it in a sentence: the score leans on **return timing**; with a typical
+- **Four figures.** **Risk Score** 100.0 of 100 with the level, **Place in the queue** (rank 1, selected for
+  review), **Suggested next step** (Hold, a stated rule and not a model output) and **Refund Amount**, INR 24,365.
+- **Primary signals and Why this score** (left). The chips name what stands out. The panel under them first says it
+  in a sentence: the score leans on **return timing**; with a typical
   customer's values there it would be 51.7 instead of 100.0 and the case would leave the queue, and the other four
   groups have little or no effect. With Model detail on, the table underneath shows all five families, each as the
   score the customer would have without that family. Say the sentence on the panel: these are not parts that add up. Underneath,
   **Analyst rules that would have fired**: two of the five legacy rules fire here (return rate above the training
   90th percentile, refund ratio above it). The claim and link rules do not.
-- **Claims, timing and composition.** The raw counts: 4 of 13 item-return lines late in their window, what was
-  returned, which styles.
-- **Wardrobing indicator: possible.** Two occasion-wear items returned in the last quarter of their window and
-  two quality complaints on styles other buyers do not complain about. Read the limitation aloud: the indicator
-  cannot establish that an item was worn, and it is independent of the model score.
-- **Investigation memo.** Without an API key the panel says **Memo unavailable: no API key** and nothing else;
+- **Investigation memo and Case Summary** (right). Without an API key the memo panel says **Memo unavailable: no
+  API key** and nothing else;
   that is the designed behaviour, not an error. With a key set, each selected customer gets a drafted memo after
   the run finishes, with a summary, key evidence, alternative explanations and a recommended action, every
   sentence of which has to pass a gate that checks it against the case's own numbers before it is stored; drafts
   that fail twice are stored as unavailable with the reason. Either way the memo is labelled a draft and sits
-  below the evidence, never above it.
+  beside the evidence it was checked against. **Case Summary** under it holds the identifiers, the status, linked
+  accounts, units returned, refunds on transaction claims (none here) and the snapshot.
+- **Expected vs actual returns.** Three lines: 12 units requested back of 29 bought on mature sale lines; a
+  customer buying the same products would be expected to request about 5.7; the usual range is 1.5 to 10.0. The
+  expectation is built from what was bought, so a customer who buys fit-sensitive jeans is not punished for a jeans
+  return rate. The button under the lines opens the Returns tab.
+- **Wardrobing indicator: possible.** Two occasion-wear items returned in the last quarter of their window and
+  two quality complaints on styles other buyers do not complain about. Read the limitation aloud: the indicator
+  cannot establish that an item was worn, and it is independent of the model score.
 
-**Returns tab.** Every return request line with its reason **code** and group (fit, discretionary, transaction
-claim, item complaint), day in the return window, and whether the item was received. No free text from the
-customer is shown anywhere.
+**Returns tab, top to bottom:**
+
+- **Four figures.** **Return Requests** 12 / 29 units, **Observed Return Rate** about 41%, **Expected Return
+  Rate** about 20%, and **vs Expected**: 2.1 times expected, above the usual range for this basket.
+- **Expected vs Actual Returns.** The same three numbers as a chart: the usual range as a band, the expected
+  figure and the requested units marked on it. The **Refunds paid** row under it: INR 24,365, none of it on
+  transaction claims.
+- **Return Timing & Composition.** The raw counts: 4 of 13 item-return lines late in their window, and what the
+  reasons and claims add up to.
+- **Styles This Customer Returned or Claimed On.** Each style with its category and what its own returns say about
+  it over every buyer; the style name opens its page under Products / SKU. These are the products behind the
+  expectation.
+- **Return behaviour and Orders.** Every return request line with its reason **code**, day in the return window,
+  whether the item was received and the refund, then the orders the lines came from. No free text from the
+  customer is shown anywhere.
 
 **Linked accounts tab.** This customer has none. Say: "Links are shown only when the record supports them: a
 shared device, payment instrument or address, and only with the evidence. We will see a ring in a minute."
 
-**Notes tab and the Decision panel.** The case is already **in review**, opened by "Walkthrough reviewer" before sign-in
+**Notes tab and the decision dialog.** The case is already **in review**, opened by "Walkthrough reviewer" before sign-in
 existed, so that note carries an **unverified name** marker; notes written since say **(signed in)**. Notes are append
 only and each one says which snapshot and run it was written on.
 
+The decision is behind the **status button** at the top right of the case, the one that reads Open, In Review,
+Escalated or Closed. Press it (or **Add a note** on the Notes tab) and a dialog titled **Decision: CASE-...** opens
+over the page with the reading, the note and the actions this person may take on this case. A note is required with
+every action; Escape or **Cancel** closes the dialog and records nothing. When an action is recorded the dialog
+closes, a line above the tabs says what was recorded and the status button shows the new status. A viewer such as
+Priya sees the status as a plain badge, with no button.
+
 Now the decision, three ways:
 
-- *Clear.* Signed in as Arjun (a reviewer), open a case marked **Open** from the queue, write a note and press
-  **Open case**: the status becomes In Review. Read the evidence, write what you saw and press **Clear Case**. The
-  case closes as cleared under Arjun's name; no second person is needed to leave an honest customer alone.
-- *Escalate.* On another case, press **Open case**, then write "Timing evidence and linked claims; needs the
-  investigation team" and press **Escalate Case**. The status becomes Escalated. Arjun is not offered the next step:
+- *Clear.* Signed in as Arjun (a reviewer), open a case marked **Open** from the queue, press the status button,
+  write a note and press **Open case**: the status becomes In Review. Read the evidence, press the status button
+  again, write what you saw and press **Clear Case**. The case closes as cleared under Arjun's name; no second
+  person is needed to leave an honest customer alone.
+- *Escalate.* On another case, press the status button and **Open case**. Press it again, write "Timing evidence
+  and linked claims; needs the investigation team" and press **Escalate Case**. The status becomes Escalated. Arjun
+  is not offered the next step; the line above the tabs and the dialog both say:
   "Closing an escalated case needs the approver (lead) role." Say: "The analyst who read the evidence decides
   whether it goes further. What comes back is recorded by someone accountable for it."
 - *Close.* Sign out and sign in as **Meera** (the lead). The bell in the top bar shows Arjun's escalation, and the
-  Risk Queue shows a band **Escalated, awaiting an outcome**. Open the case, write the outcome and press **Close:
-  confirmed** (or **Close: not confirmed**). The status reads Closed with both names and times, and Arjun's bell tells
-  him his case was closed. **Audit Log** in the sidebar lists the three steps, newest first.
+  Risk Queue shows a band **Escalated, awaiting an outcome**. Open the case, press the status button, write the
+  outcome and press **Close: confirmed** (or **Close: not confirmed**). The status reads Closed with both names and
+  times, and Arjun's bell tells him his case was closed. **Audit Log** in the sidebar lists the three steps, newest
+  first.
 
 Press **Download case summary** at the top of the case: a plain-text hand-off with the evidence, every return
 line with its status and refund, and the notes, for whoever acts on the decision.
