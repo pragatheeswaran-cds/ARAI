@@ -10,6 +10,7 @@ import csv
 import io
 import logging
 import shutil
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -231,7 +232,8 @@ class Service:
         self.config, self.store = config, Store(config.database_url, pooled=True)
         self.auth = auth.Auth(config, self.store)
         self._active_cache: tuple | None = None
-        self._refunds: dict[str, dict | None] = {}  # by run: a succeeded run's results never change
+        self._refunds: dict[str, dict | None] = {}  # by run, for a run whose totals this process had to add up itself
+        self._refunds_lock = threading.Lock()       # one request adds them up; the others wait for its answer
         self._active_logged: tuple | None = None    # the active state last written to the log
         self.worker_thread = None
 
@@ -288,11 +290,23 @@ class Service:
     def run_body(self, row: dict) -> dict:
         """A run as the contract shows it, with the warnings recorded when it was scored."""
         succeeded = row["status"] == "succeeded" and row["summary"] is not None
-        if succeeded and row["id"] not in self._refunds:
-            self._refunds[row["id"]] = self.store.run_refunds(row["id"])
         return run_body(row, row["summary"] if row["status"] == "succeeded" else None, views.memo_progress(self.store, row),
-                        self._refunds[row["id"]] if succeeded else None,
+                        self.run_refunds(row) if succeeded else None,
                         views.snapshot_comparison(self.store, row) if succeeded else None)
+
+    def run_refunds(self, row: dict) -> dict | None:
+        """A succeeded run's refund totals. They are kept with the run (schema version 17): the worker writes them when the
+        run succeeds and, for earlier runs, while it is idle. Only a run that has none kept yet is added up here, once, and
+        the answer is kept with the run."""
+        kept = row.get("refunds")
+        if kept is not None:
+            return kept["totals"]
+        with self._refunds_lock:
+            if row["id"] not in self._refunds:
+                started = time.perf_counter()
+                self._refunds[row["id"]] = self.store.save_run_refunds(row["id"])
+                log.info("run=%s refund totals added up in a request: duration_ms=%d", row["id"], (time.perf_counter() - started) * 1000)
+            return self._refunds[row["id"]]
 
     def succeeded_run(self, run_id: str) -> dict:
         """The run, if its results can be read. Results exist exactly for succeeded runs: both are one transaction."""

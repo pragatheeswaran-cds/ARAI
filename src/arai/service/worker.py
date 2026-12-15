@@ -77,6 +77,7 @@ def process_one(config: ServiceConfig, store: Store, hook=None) -> str | None:
         else:
             log.info("run=%s stage=done duration=%.1fs eligible=%d selected=%d model=%s", run_id, time.time() - started,
                      counts["eligible_count"], counts["selected_count"], run["model_id"])
+            keep_refunds(store, run_id)                                # so the list of runs never adds them up in a request
             write_memos(config, store, run_id)                         # after success: the results are served while memos arrive
     except Cancelled:
         store.cancel_run(run_id, config.worker_id)
@@ -90,6 +91,25 @@ def process_one(config: ServiceConfig, store: Store, hook=None) -> str | None:
         log.exception("run=%s failed at stage=%s elapsed=%.1fs error_code=%s request_id=%s", run_id, reached["name"],
                       time.time() - started, code, request_id)
     return run_id
+
+
+def keep_refunds(store: Store, run_id: str) -> bool:
+    """Add up one succeeded run's refund totals and keep them with the run. Nothing here can fail the run or the worker."""
+    started = time.time()
+    try:
+        store.save_run_refunds(run_id)
+    except Exception:                                                # the API adds them up itself for a run that has none kept
+        log.exception("run=%s refund totals could not be kept", run_id)
+        return False
+    log.info("run=%s refund totals kept: elapsed=%.1fs", run_id, time.time() - started)
+    return True
+
+
+def backfill_refunds(store: Store) -> bool:
+    """Keep the refund totals of one earlier run that has none (scored before schema version 17). True if there was one
+    and it worked: the caller then looks at the queue again before the next, so a queued run never waits for more than one."""
+    waiting = store.runs_without_refunds(1)
+    return bool(waiting) and keep_refunds(store, waiting[0])
 
 
 def write_memos(config: ServiceConfig, store: Store, run_id: str) -> dict | None:
@@ -120,7 +140,13 @@ def run_forever(config: ServiceConfig, store: Store, stop: threading.Event | Non
             stop.wait(min(30.0, config.poll_seconds * 2 ** min(failures, 4)))
             continue
         if idle:
-            stop.wait(config.poll_seconds)
+            try:
+                more = backfill_refunds(store)                    # one earlier run at a time, only when the queue is empty
+            except Exception:
+                log.exception("refund totals of earlier runs could not be looked up")
+                more = False
+            if not more:
+                stop.wait(config.poll_seconds)
     log.info("worker stopped: id=%s", config.worker_id)
 
 
