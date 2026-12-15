@@ -278,7 +278,14 @@ export function StyleDetailPage() {
       <Link className="button back" to={`/runs/${runId}/styles`}>
         Back to Product / SKU Intelligence
       </Link>
-      <PageTitle title={s ? s.name : `Style ${styleId}`}>
+      <PageTitle
+        title={s ? s.name : `Style ${styleId}`}
+        crumbs={
+          <>
+            <Link to={`/runs/${runId}/styles`}>Products / SKU</Link> / {styleId}
+          </>
+        }
+      >
         {s ? (
           <>
             {styleId} / {s.category} / {detail.skus.length} variant(s). <Verdict state={s.state} /> {VERDICT[s.state].sentence} Suggested owner: {VERDICT[s.state].owner}.

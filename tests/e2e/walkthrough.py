@@ -48,6 +48,12 @@ def shot(page, name: str) -> None:
     page.screenshot(path=str(OUT / f"{name}.png"), full_page=True)
 
 
+def open_decision(page) -> None:
+    """The decision form of a case: a dialog behind the status button of the case's header. It closes when an action is recorded."""
+    page.get_by_role("button", name=re.compile(r"^Case status")).click()
+    page.get_by_role("dialog").wait_for()
+
+
 def sign_in_as(page, name: str) -> None:
     """The development login (contract 1.16.0): sign out if someone is signed in, then choose `name` on the sign-in page."""
     if page.get_by_role("button", name="Sign out").count():
@@ -190,6 +196,7 @@ with sync_playwright() as pw:
             check("return behaviour shows reason codes, never free text", "Reason code" in main_text(page) or "No return request" in main_text(page))
         shot(page, f"06-case-{tab.replace(' ', '-')}")
     stamp = str(int(time.time()))
+    open_decision(page)
     page.get_by_label("Your reading").select_option("unresolved")
     page.get_by_label("Note (required with every action)").fill(f"Walkthrough note {stamp}: checked timeline and links.")
     page.get_by_role("button", name="Add a note only").focus()
@@ -211,15 +218,19 @@ with sync_playwright() as pw:
     page.locator("main .panel table tbody tr a.link").last.click()
     settle(page)
     refusal_case = page.url.rsplit("/", 1)[-1]
+    open_decision(page)
     page.get_by_label("Note (required with every action)").fill(f"Walkthrough open {stamp}.")
     page.get_by_role("button", name="Open case").click()
     page.wait_for_function("document.querySelector('main').innerText.includes('In Review')", timeout=15000)
+    open_decision(page)
     page.get_by_label("Note (required with every action)").fill(f"Walkthrough escalate {stamp}.")
     page.get_by_role("button", name="Escalate Case", exact=True).click()
     page.wait_for_function("document.querySelector('main').innerText.includes('Escalated to the investigation team')", timeout=15000)
+    open_decision(page)
     check("the reviewer who opened a case escalates it, and a lead is offered the outcome",
           "Escalated" in main_text(page) and page.get_by_role("button", name="Close: confirmed", exact=True).count() == 1)
     shot(page, "07b-case-escalated")
+    page.keyboard.press("Escape")
 
     # ---- history across monthly snapshots of the same world (contract 1.15.0; RUNBOOK 4.3 loads the July and August snapshots)
     page.get_by_role("link", name="Dashboard").click()

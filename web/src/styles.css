@@ -49,7 +49,6 @@ h1 { font-weight: 600; font-size: 28px; margin: 0 0 8px; letter-spacing: -0.6px;
 h2 { font-size: 17px; margin: 0 0 16px; }
 h3 { font-size: 14px; margin: 22px 0 10px; }
 p { line-height: 1.7; }
-.eyebrow { font-size: 10px; letter-spacing: 2px; color: #257254; margin-bottom: 9px; }
 .heading { margin-bottom: 22px; }
 
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 22px 0; }
@@ -371,3 +370,112 @@ table.dense .chip { margin: 1px 3px 1px 0; padding: 2px 7px; }
   .signin-panel .signin { padding: 22px; }
 }
 @media print { .signin-hero { display: none; } }
+
+/* Investigation Details (15 Dec 2026): a header with the case's status and a pager through the reader's open cases, tabs
+   across the page, a strip of headline figures on each tab, and the decision form in a dialog */
+.case-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.case-top .button.back { margin-bottom: 0; }
+.pager { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.pager .button { padding: 6px 11px; }
+.pager .button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.pager .button[aria-disabled="true"]:hover { background: white; }
+button.status { font-weight: 600; background: #e9eef8; border-color: #b9c6e4; color: #2a4370; }
+button.status:hover { background: #dbe3f3; }
+button.status.state-escalated { background: #fff0d4; border-color: #e3c98f; color: #7a5510; }
+button.status.state-closed { background: #dcefe3; border-color: #a9cfb8; color: #1f5a3f; }
+.tabs.underline { gap: 4px; border-bottom: 1px solid var(--line); margin: 6px 0 20px; }
+.tabs.underline button {
+  display: inline-flex; align-items: center; gap: 8px; border: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0;
+  background: transparent; color: var(--ink-2); padding: 11px 16px; font-size: 15px; text-transform: capitalize;
+}
+.tabs.underline button:hover { background: #eceef2; }
+.tabs.underline button.active { background: #e9eef8; border-bottom-color: #4a63a8; color: #2a4370; font-weight: 600; }
+.kpis { display: flex; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; margin-bottom: 20px; overflow: hidden; }
+.kpi { flex: 1 1 190px; min-width: 0; padding: 18px 22px; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
+.kpi-name { font-size: 12.5px; color: var(--ink-2); }
+.kpi-value { font-size: 24px; font-weight: 600; margin: 6px 0 4px; overflow-wrap: anywhere; }
+.kpi-value .unit { font-size: 15px; font-weight: 400; color: var(--ink-2); }
+.kpi-value .badge { vertical-align: middle; font-weight: 400; }
+.kpi small { display: block; color: var(--muted); line-height: 1.5; }
+.pill { display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 19px; background: #eef0f3; color: var(--ink-2); }
+.pill.amber { background: #fff0d4; color: #7a5510; }
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); background: #f3f4f8; border-radius: 8px; margin: 18px 0 8px; text-align: center; }
+.trio div { padding: 14px 8px; border-left: 1px solid var(--line); min-width: 0; }
+.trio div:first-child { border-left: 0; }
+.trio strong { display: block; font-size: 22px; }
+.trio span { font-size: 12.5px; color: var(--ink-2); }
+.dialog-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(15, 23, 42, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; overflow: auto; }
+.dialog { width: min(100%, 660px); background: var(--surface); border-radius: 10px; padding: 22px 24px; box-shadow: 0 20px 48px rgba(15, 23, 42, 0.3); }
+.dialog .panel-head { align-items: center; }
+.dialog .panel-head h2 { margin: 0; }
+@media (max-width: 640px) {
+  .tabs.underline button { padding: 9px 10px; font-size: 13px; }
+  .trio { grid-template-columns: 1fr; }
+  .trio div { border-left: 0; border-top: 1px solid var(--line); }
+  .trio div:first-child { border-top: 0; }
+}
+@media print { .case-top, .heading-actions, .dialog-backdrop { display: none; } }
+
+/* Workspace restyle (15 Dec 2026), after the Investigation Details mock: every page gets the same head (breadcrumb, name,
+   actions), its headline figures in one strip, quieter tables and controls on the slate palette, pill badges, and a lilac
+   mark for what is selected. These rules come last so they replace the green ones above. */
+:root { --accent: #4a63a8; --accent-ink: #2a4370; --accent-soft: #e9eef8; --control: #d0d5dd; --hover: #eef0f3; --row: #edeff3; }
+.heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.heading > div:first-child { flex: 1 1 420px; min-width: 0; }
+.heading h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; margin-bottom: 6px; }
+.heading p { margin: 0; max-width: 110ch; }
+.heading-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.crumbs { margin-bottom: 6px; color: var(--ink-2); }
+.crumbs a { color: var(--ink-2); }
+.button.back { margin-bottom: 14px; }
+h2 { font-size: 16px; font-weight: 650; }
+
+button, .button { border-color: var(--control); border-radius: 8px; color: var(--ink); }
+button:hover, .button:hover { background: var(--hover); }
+button.primary:hover, .button.primary:hover { background: #125640; }
+input, select, textarea { border-color: var(--control); border-radius: 7px; }
+label { color: var(--ink-2); }
+button.quiet { color: var(--ink); }
+.topbar button.quiet { color: #fff; }
+
+nav a.active { background: #e4e6fb; color: #2f3a8f; }
+nav a.active .icon { color: #2f3a8f; }
+
+.panel, .stat { border-radius: 10px; }
+.panel-head { align-items: center; margin-bottom: 4px; }
+.panel-head h2 { margin-bottom: 12px; }
+.signal { border-bottom-color: var(--row); }
+.callout { background: #f3f4f8; border-left-color: #b9c1d6; }
+.note, .step, .node { border-color: var(--line); }
+.timeline { border-left-color: var(--line); }
+
+/* headline figures: one card, cells divided by a line (the lines are drawn on the left and top of every cell and the
+   card clips the outer ones, so they stay right however the cells wrap) */
+.stats { gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 0 0 20px; }
+.stat { border: 0; border-radius: 0; background: transparent; padding: 18px 22px; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
+.stat .small { font-size: 12.5px; color: var(--ink-2); }
+.stat .value { font-size: 24px; margin: 6px 0 4px; }
+.stat small { display: block; line-height: 1.5; }
+.panel .stats, .panel .stats.two { background: #f6f7f9; border: 0; margin: 12px 0 18px; }
+.panel .stat { box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
+.kpis { border-radius: 10px; }
+@media (max-width: 640px) { .stats { gap: 0; } }
+
+thead th { background: #f6f7f9; color: var(--ink-2); font-size: 11.5px; border-bottom: 1px solid var(--line); }
+td, tbody th { border-bottom-color: var(--row); }
+tbody tr:hover > td, tbody tr:hover > th { background: #fafbfc; }
+tr.current td, tr.current:hover > td { background: var(--accent-soft); }
+.badge { padding: 4px 10px; border-radius: 6px; font-size: 11.5px; }
+.chip { border-radius: 6px; padding: 3px 9px; }
+.band { border-radius: 10px; }
+.empty { color: var(--muted); }
+.error { border-radius: 10px; }
+
+/* the Investigation Details head now is the shared one */
+.heading .crumbs + h1 { margin-top: 0; }
+/* the sidebar's link rules name every nav; a breadcrumb and the case pager are navs too and keep their own look */
+nav.crumbs { display: block; }
+nav.crumbs a { display: inline; padding: 0; margin: 0; font-size: inherit; text-decoration: underline; }
+nav.crumbs a:hover { background: none; color: var(--ink); }
+nav.pager a { margin-bottom: 0; white-space: nowrap; }
+nav.pager a:hover { background: var(--hover); }
