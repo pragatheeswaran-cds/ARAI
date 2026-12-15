@@ -2925,3 +2925,25 @@ def test_the_password_routes_are_off_where_people_sign_in_another_way(client):
     assert client.post(f"{API}/admin/users/{me['user_id']}/password", json={"password": FIRST_PASSWORD}).status_code == 404
     user = client.get(f"{API}/admin/users").json()["items"][0]
     assert user["must_change_password"] is False and user["locked"] is False
+
+
+def test_a_runs_refund_totals_are_kept_with_the_run_and_filled_in_for_earlier_runs(client, env, written):
+    run = scored_run(client, env, written)
+    store = Store(env["config"].database_url)
+
+    def forget():
+        with store.transaction() as db:
+            db.execute("UPDATE runs SET refunds = NULL WHERE id = %s", (run["run_id"],))
+    # the worker kept them when the run succeeded: listing runs reads the row and never adds up the timeline
+    assert run["refunds"] is not None and store.get_run(run["run_id"])["refunds"] == {"totals": run["refunds"]}
+    assert store.runs_without_refunds() == [] and worker.backfill_refunds(store) is False
+    # a run scored before schema version 17 has none kept: the idle worker fills it in, once
+    forget()
+    assert store.runs_without_refunds() == [run["run_id"]]
+    assert worker.backfill_refunds(store) is True and worker.backfill_refunds(store) is False
+    assert store.get_run(run["run_id"])["refunds"] == {"totals": run["refunds"]}
+    # and if a request comes before the worker, the API adds them up itself, keeps them, and answers the same
+    forget()
+    listed = client.get(f"{API}/runs").json()["items"]
+    assert next(r for r in listed if r["run_id"] == run["run_id"])["refunds"] == run["refunds"]
+    assert store.get_run(run["run_id"])["refunds"] == {"totals": run["refunds"]}

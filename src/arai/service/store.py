@@ -301,6 +301,23 @@ class Store:
                        "claim_refunded_inr": round(float(lines[name + "_claims"]), 2)}
                 for name in ("review_set", "rule_set")}
 
+    def save_run_refunds(self, run_id: str) -> dict | None:
+        """Add up a succeeded run's refund totals and keep them with the run (schema version 17), so that listing runs
+        never scans the timeline. Returns the totals. Safe to call twice: the first value stays, and a run's results never
+        change once it has succeeded."""
+        totals = self.run_refunds(run_id)
+        with self.transaction() as db:
+            db.execute("UPDATE runs SET refunds = %s WHERE id = %s AND status = 'succeeded' AND refunds IS NULL",
+                       (Jsonb({"totals": totals}), run_id))
+        return totals
+
+    def runs_without_refunds(self, limit: int = 1) -> list:
+        """Succeeded runs whose refund totals are not kept yet (scored before schema version 17), newest first."""
+        with self.transaction() as db:
+            rows = db.execute("""SELECT id FROM runs WHERE status = 'succeeded' AND summary IS NOT NULL AND refunds IS NULL
+                                 ORDER BY created_at DESC, id DESC LIMIT %s""", (limit,)).fetchall()
+        return [row["id"] for row in rows]
+
     # ------------------------------------------------------------------ demo housekeeping (arai db-clean)
     def counts(self) -> dict:
         """How much the database holds, for the clean-up command's report: datasets, runs, result rows, reviews, memos."""
