@@ -78,6 +78,7 @@ def process_one(config: ServiceConfig, store: Store, hook=None) -> str | None:
             log.info("run=%s stage=done duration=%.1fs eligible=%d selected=%d model=%s", run_id, time.time() - started,
                      counts["eligible_count"], counts["selected_count"], run["model_id"])
             keep_refunds(store, run_id)                                # so the list of runs never adds them up in a request
+            keep_comparison(store, run_id)                             # nor reads the result rows to compare review sets
             write_memos(config, store, run_id)                         # after success: the results are served while memos arrive
     except Cancelled:
         store.cancel_run(run_id, config.worker_id)
@@ -112,6 +113,27 @@ def backfill_refunds(store: Store) -> bool:
     return bool(waiting) and keep_refunds(store, waiting[0])
 
 
+def keep_comparison(store: Store, run_id: str) -> bool:
+    """Work out one succeeded run's review set against the previous snapshot's and keep it with the run. Nothing here can
+    fail the run or the worker."""
+    started = time.time()
+    try:
+        run = store.get_run(run_id)
+        views.review_set_comparison(store, dict(run, comparison=None), views.previous_snapshot(store, run))
+    except Exception:                                                # the API works it out itself for a run that has none kept
+        log.exception("run=%s comparison with the previous snapshot could not be kept", run_id)
+        return False
+    log.info("run=%s comparison with the previous snapshot kept: elapsed=%.1fs", run_id, time.time() - started)
+    return True
+
+
+def backfill_comparison(store: Store) -> bool:
+    """Keep the comparison of one earlier run that has none (scored before schema version 18). True if there was one and
+    it worked, as backfill_refunds."""
+    waiting = store.runs_without_comparison(1)
+    return bool(waiting) and keep_comparison(store, waiting[0])
+
+
 def write_memos(config: ServiceConfig, store: Store, run_id: str) -> dict | None:
     """Draft the investigation memos of a succeeded run from each case as the API serves it. Nothing here can fail the run."""
     try:
@@ -141,9 +163,9 @@ def run_forever(config: ServiceConfig, store: Store, stop: threading.Event | Non
             continue
         if idle:
             try:
-                more = backfill_refunds(store)                    # one earlier run at a time, only when the queue is empty
+                more = backfill_refunds(store) or backfill_comparison(store)   # one earlier run at a time, only when the queue is empty
             except Exception:
-                log.exception("refund totals of earlier runs could not be looked up")
+                log.exception("what is kept with earlier runs could not be looked up")
                 more = False
             if not more:
                 stop.wait(config.poll_seconds)

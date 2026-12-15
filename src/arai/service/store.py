@@ -413,6 +413,13 @@ class Store:
         """The review set against the previous snapshot's: customers in both, new to it, gone from it; and how many customers
         of the current review set were closed in an earlier snapshot: confirmed by the investigation team, or cleared (by the analyst,
         or closed as not confirmed)."""
+        sets = self.review_set_comparison(run_id, previous_run_id)
+        return {"repeat": sets["repeat"], "new": sets["new"], "left": sets["left"],
+                **self.decided_before(world_id, cutoff, sets["queued"])}
+
+    def review_set_comparison(self, run_id: str, previous_run_id: str) -> dict:
+        """{repeat, new, left, queued}: the run's review set against the previous run's, and the review set itself. It reads
+        both runs' result rows and depends on nothing else, so it is the same for as long as both runs exist."""
         with self.transaction() as db:
             row = db.execute("""SELECT count(*) FILTER (WHERE c.selected_for_review AND p.selected_for_review) AS repeat,
                                        count(*) FILTER (WHERE c.selected_for_review AND NOT coalesce(p.selected_for_review, false)) AS new,
@@ -422,10 +429,32 @@ class Store:
                                   ON p.customer_id = c.customer_id""", (run_id, previous_run_id)).fetchone()
             queued = [r["customer_id"] for r in db.execute("SELECT customer_id FROM run_customers WHERE run_id = %s AND selected_for_review",
                                                            (run_id,)).fetchall()]
+        return {"repeat": int(row["repeat"]), "new": int(row["new"]), "left": int(row["left"]), "queued": queued}
+
+    def decided_before(self, world_id: str, cutoff, queued: list) -> dict:
+        """{confirmed_before, cleared_before}: how many customers of a review set were closed in an earlier snapshot. It
+        follows the reviews, so it is worked out at each request."""
         decided = self.earlier_decisions(world_id, cutoff, queued)
-        return {"repeat": row["repeat"], "new": row["new"], "left": row["left"],
-                "confirmed_before": sum(outcome(d["kind"], d["disposition"]) == "confirmed" for d in decided.values()),
+        return {"confirmed_before": sum(outcome(d["kind"], d["disposition"]) == "confirmed" for d in decided.values()),
                 "cleared_before": sum(outcome(d["kind"], d["disposition"]) != "confirmed" for d in decided.values())}
+
+    def save_run_comparison(self, run_id: str, previous_run_id: str | None) -> dict:
+        """Work out a succeeded run's review set against the previous snapshot's reference run and keep it with the run
+        (schema version 18), so that listing runs never reads the result rows. `previous_run_id` is None on a world's first
+        scored snapshot: that is kept too, so the run is not looked at again. Returns what was kept."""
+        kept = {"previous_run_id": previous_run_id}
+        if previous_run_id is not None:
+            kept.update(self.review_set_comparison(run_id, previous_run_id))
+        with self.transaction() as db:
+            db.execute("UPDATE runs SET comparison = %s WHERE id = %s AND status = 'succeeded'", (Jsonb(kept), run_id))
+        return kept
+
+    def runs_without_comparison(self, limit: int = 1) -> list:
+        """Succeeded runs whose comparison is not kept yet (scored before schema version 18), newest first."""
+        with self.transaction() as db:
+            rows = db.execute("""SELECT id FROM runs WHERE status = 'succeeded' AND summary IS NOT NULL AND comparison IS NULL
+                                 ORDER BY created_at DESC, id DESC LIMIT %s""", (limit,)).fetchall()
+        return [row["id"] for row in rows]
 
     def get_dataset(self, dataset_id: str) -> dict:
         with self.transaction() as db:
