@@ -44,6 +44,7 @@ services:
       OIDC_ALLOW_HTTP: ${OIDC_ALLOW_HTTP:-}
       AUTH_ROLE_MAP: ${AUTH_ROLE_MAP:-}
       ARAI_BOOTSTRAP_ADMINS: ${ARAI_BOOTSTRAP_ADMINS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}                  # DEBUG adds a line for every successful read
     volumes:
       - ${ARAI_ARTIFACTS:-./data/EXP-20261005-04/artifacts}:/data/artifacts
     depends_on:

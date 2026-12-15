@@ -902,6 +902,24 @@ or 5301-5305, and never a world of an earlier experiment (the command refuses th
 Server logs are in the terminal where `arai local` or `arai baseline-rehearsal` runs (or `docker compose logs api worker`). Every error the
 API returns carries a `request_id`; search the log for it.
 
+What the log holds, one line each, as `time LEVEL logger key=value ...`:
+
+| Logger | Lines |
+|---|---|
+| `arai.api` | start and stop; every request that changed something or was refused (`request_id`, method, route, status, `duration_ms`, user id, `error_code`); datasets registered, rejected and deleted; runs queued and cancelled; reviews recorded; exports with their row count; the active bundle when its state changes |
+| `arai.auth` | every event of the sign-in log (sign-in, sign-out, refusal, role change, admin action), a refusal as a warning |
+| `arai.worker` | start and stop; each run claimed, each stage with the time elapsed, and how it ended |
+| `arai.memo`, `arai.ingest`, `arai.store`, `arai.oidc` | memo counts with the reasons for unavailable ones; files loaded at start; migrations applied; Keycloak metadata and keys read |
+
+`LOG_LEVEL` (`DEBUG`, `INFO`, `WARNING`, `ERROR`; default `INFO`) sets how much is written; `DEBUG` adds a line for every
+successful read. No line holds a note, a password or a token. A route is written as its template
+(`/api/v1/runs/{run_id}/customers/{customer_id}`) and a person as their user id; the only lines that name something are
+the accounts created at the first start and the customer whose memo failed with an error.
+
+The UI logs to the browser console (F12): warnings and errors on a built UI, everything under `npm run dev`. Each failed
+request is a line with the same `request_id` the server logged. To see every request on a running instance, run
+`localStorage.setItem("arai.logLevel", "debug")` in the console and reload; `removeItem` puts it back.
+
 ---
 
 ## 7. Offline checks and sharing the synthetic data

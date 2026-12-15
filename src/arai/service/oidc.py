@@ -18,12 +18,14 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import logging
 import time
 from urllib.parse import urlencode
 
 import httpx
 import jwt
 
+log = logging.getLogger("arai.oidc")
 ALGORITHMS = ("RS256", "PS256", "ES256")
 LEEWAY_SECONDS = 60
 DISCOVERY_SECONDS = 3600
@@ -64,6 +66,7 @@ class Oidc:
         if document.get("issuer", "").rstrip("/") != self.config.oidc_issuer.rstrip("/"):
             raise OidcError("single_sign_on_unavailable", f"discovery names issuer {document.get('issuer')!r}, not the configured one")
         self._discovery = (time.monotonic(), document)
+        log.info("realm metadata read: issuer=%s", document["issuer"])
         return document
 
     def _key(self, kid: str | None):
@@ -76,6 +79,7 @@ class Oidc:
                 raise OidcError("single_sign_on_unavailable", f"the realm's keys could not be read: {error}") from None
             self._keys = {k.get("kid"): jwt.PyJWK(k) for k in keys if k.get("use", "sig") == "sig" and k.get("alg", "RS256") in ALGORITHMS}
             self._keys_fetched = time.monotonic()
+            log.info("realm signing keys read: keys=%d wanted_kid=%s found=%s", len(self._keys), kid, kid in self._keys)
         if kid not in self._keys:
             raise OidcError("invalid_token", f"no published key with id {kid!r}")
         return self._keys[kid]

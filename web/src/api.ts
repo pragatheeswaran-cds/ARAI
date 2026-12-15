@@ -1,5 +1,8 @@
 // Typed client for the ARAI API. Types are generated from final-spec/contracts/openapi.yaml (npm run api-types).
 import type { components } from "./api-types";
+import { logger } from "./log";
+
+const log = logger("api");
 
 type S = components["schemas"];
 export type Dataset = S["Dataset"];
@@ -76,10 +79,15 @@ async function request<T>(path: string, init?: RequestInit, query?: Query): Prom
   const url = API + path + (params.size ? "?" + params : "");
   let response: Response;
   const headers = new Headers(init?.headers);
-  if ((init?.method ?? "GET").toUpperCase() !== "GET" && csrfToken) headers.set("X-CSRF-Token", csrfToken);
+  const method = (init?.method ?? "GET").toUpperCase();
+  if (method !== "GET" && csrfToken) headers.set("X-CSRF-Token", csrfToken);
+  // logged: the method, the path without its query, and what came back; never a body, a header or the query
+  const started = performance.now();
+  const sofar = () => ({ method, path, duration_ms: Math.round(performance.now() - started) });
   try {
     response = await fetch(url, { ...init, headers, credentials: "same-origin" });
-  } catch {
+  } catch (failure) {
+    log.error("the API could not be reached", sofar(), failure);
     throw new ApiError(0, { error_code: "network", message: "The API could not be reached.", request_id: "", details: [] });
   }
   const text = await response.text();
@@ -88,8 +96,23 @@ async function request<T>(path: string, init?: RequestInit, query?: Query): Prom
     body = text ? JSON.parse(text) : null;
   } catch {
     body = null;
+    // e.g. a proxy's HTML error page in place of the API's answer
+    log.warn("the answer is not JSON", { ...sofar(), status: response.status, content_type: response.headers.get("content-type") });
   }
-  if (response.status === 401 && !path.startsWith("/auth/") && path !== "/me") window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+  const sessionEnded = response.status === 401 && !path.startsWith("/auth/") && path !== "/me";
+  if (!response.ok) {
+    const error = body as ApiErrorBody | null;
+    const answer = { ...sofar(), status: response.status, error_code: error?.error_code, request_id: error?.request_id ?? response.headers.get("x-request-id") };
+    if (response.status >= 500) log.error("request failed", answer);
+    else if (response.status === 401 && path === "/me") log.debug("nobody is signed in", answer); // the first question of every page load
+    else log.warn("request refused", answer);
+  } else {
+    log.debug("request ok", { ...sofar(), status: response.status });
+  }
+  if (sessionEnded) {
+    log.info("the session has ended; showing the sign-in page");
+    window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+  }
   if (!response.ok) throw new ApiError(response.status, body as ApiErrorBody | null);
   return body as T;
 }
@@ -202,8 +225,9 @@ export async function allPages<T>(load: (cursor: string | null) => Promise<Page<
     const result: Page<T> = await load(cursor);
     items.push(...result.items);
     cursor = result.next_cursor;
-    if (!cursor) break;
+    if (!cursor) return items;
   }
+  log.warn("a list was cut short: more pages remain than are read", { pages: maxPages, items: items.length });
   return items;
 }
 

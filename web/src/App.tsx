@@ -3,6 +3,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate } 
 import { API, ApiError, SIGNED_OUT_EVENT, allPages, api, setCsrfToken, type Dataset, type ExperimentSummary, type Health, type Me, type NotificationList, type Run } from "./api";
 import { ErrorBox, ModelDetailToggle, PageTitle, ist, number, shortId, useLoad, useModelDetail } from "./components/ui";
 import { datasetName, latestSnapshotRun, snapshotChoices } from "./derive";
+import { logger } from "./log";
 import { CustomerCase } from "./pages/CustomerCase";
 import { CustomerProfile, CustomerSearch } from "./pages/CustomerProfile";
 import { AuditLog, Investigations, NetworkGraph, Profile } from "./pages/Workspace";
@@ -14,6 +15,8 @@ import { Evaluation } from "./pages/Evaluation";
 import { Overview } from "./pages/Overview";
 import { PeopleAndAccess } from "./pages/People";
 import { StyleDetailPage, StyleQueue } from "./pages/Styles";
+
+const log = logger("session");
 
 type Workspace = {
   health: Health | null;
@@ -441,6 +444,7 @@ export default function App() {
     api.me().then(
       (me) => {
         setCsrfToken(me.csrf_token);
+        log.info("session resumed", { user_id: me.user_id, roles: me.roles.join(","), auth_mode: me.auth_mode });
         if (live) setSession({ me, checked: true });
       },
       () => live && setSession({ me: null, checked: true }),
@@ -461,6 +465,7 @@ export default function App() {
       <SignIn
         onSignedIn={(me) => {
           setCsrfToken(me.csrf_token);
+          log.info("signed in", { user_id: me.user_id, roles: me.roles.join(","), auth_mode: me.auth_mode });
           setSession({ me, checked: true });
         }}
       />
@@ -476,7 +481,10 @@ export default function App() {
       () => setSession({ me: null, checked: true }),
     );
   const signOut = () => {
-    api.logout().finally(() => {
+    api.logout().then(
+      () => log.info("signed out", { user_id: me.user_id }),
+      () => log.warn("sign-out was not confirmed by the API; the session is dropped here anyway", { user_id: me.user_id }),
+    ).finally(() => {
       setCsrfToken(null);
       // under single sign-on, end the Keycloak session too; it sends the browser back to this site's sign-in page
       if (me.sso_logout_url) window.location.assign(me.sso_logout_url);

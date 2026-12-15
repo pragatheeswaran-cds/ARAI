@@ -31,13 +31,16 @@ def reconcile(config: ServiceConfig, store: Store) -> dict:
     interrupted = store.interrupt_running(config.worker_id)
     experiments = ingest.sync_published(config, store)
     legacy = ingest.import_legacy_runs(config, store)
-    incoming = datasets.datasets_root(config.artifact_root)
+    incoming, stale = datasets.datasets_root(config.artifact_root), 0
     if incoming.is_dir():
         for path in incoming.glob(".incoming-*"):               # an abandoned upload; a fresh one may still be in flight
             if time.time() - path.stat().st_mtime > STALE_UPLOAD_SECONDS:
                 shutil.rmtree(path, ignore_errors=True)
-    log.info("reconciled: interrupted=%d experiments=%d imported=%d output_missing=%d", len(interrupted), len(experiments),
-             len(legacy["imported"]), len(legacy["output_missing"]))
+                stale += 1
+    for run_id in interrupted:
+        log.warning("run=%s was running when the worker last stopped; marked interrupted", run_id)
+    log.info("reconciled: interrupted=%d experiments=%d imported=%d output_missing=%d stale_uploads_removed=%d", len(interrupted),
+             len(experiments), len(legacy["imported"]), len(legacy["output_missing"]), stale)
     return {"interrupted": interrupted, "experiments": experiments, **legacy}
 
 
@@ -50,8 +53,13 @@ def process_one(config: ServiceConfig, store: Store, hook=None) -> str | None:
     if run is None:
         return None
     run_id, started = run["id"], time.time()
+    log.info("run=%s claimed: dataset=%s model=%s worker=%s", run_id, run["dataset_id"], run["model_id"], config.worker_id)
+    reached = {"name": None}
 
     def stage(name: str, progress: float) -> None:
+        if name != reached["name"]:                              # a stage may report progress more than once
+            reached["name"] = name
+            log.info("run=%s stage=%s elapsed=%.1fs", run_id, name, time.time() - started)
         store.update_stage(run_id, name, progress)
         store.heartbeat(config.worker_id)
         if hook:
@@ -72,14 +80,15 @@ def process_one(config: ServiceConfig, store: Store, hook=None) -> str | None:
             write_memos(config, store, run_id)                         # after success: the results are served while memos arrive
     except Cancelled:
         store.cancel_run(run_id, config.worker_id)
-        log.info("run=%s cancelled at stage", run_id)
+        log.info("run=%s cancelled at stage=%s elapsed=%.1fs", run_id, reached["name"], time.time() - started)
     except Exception as error:                                   # any failure fails the run, never the worker
         request_id = uuid.uuid4().hex
         code = "model_invalid" if isinstance(error, bundles.BundleError) else "scoring_failed"
         message = ("The bound model bundle failed verification." if code == "model_invalid"
                    else "Scoring failed before results were published. No partial result was kept.")
         store.fail_run(run_id, code, message, request_id)
-        log.exception("run=%s error_code=%s request_id=%s", run_id, code, request_id)
+        log.exception("run=%s failed at stage=%s elapsed=%.1fs error_code=%s request_id=%s", run_id, reached["name"],
+                      time.time() - started, code, request_id)
     return run_id
 
 
@@ -99,6 +108,7 @@ def run_forever(config: ServiceConfig, store: Store, stop: threading.Event | Non
     """Process the queue until told to stop. A database or filesystem hiccup is logged and retried, never fatal."""
     stop = stop or threading.Event()
     failures = 0
+    log.info("worker started: id=%s poll_seconds=%.1f", config.worker_id, config.poll_seconds)
     while not stop.is_set():
         try:
             store.heartbeat(config.worker_id)
@@ -111,6 +121,7 @@ def run_forever(config: ServiceConfig, store: Store, stop: threading.Event | Non
             continue
         if idle:
             stop.wait(config.poll_seconds)
+    log.info("worker stopped: id=%s", config.worker_id)
 
 
 def start_thread(config: ServiceConfig, store: Store) -> tuple:
