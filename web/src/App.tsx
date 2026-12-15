@@ -7,6 +7,7 @@ import { CustomerCase } from "./pages/CustomerCase";
 import { CustomerProfile, CustomerSearch } from "./pages/CustomerProfile";
 import { AuditLog, Investigations, NetworkGraph, Profile } from "./pages/Workspace";
 import { ChangePassword, PasswordSignIn } from "./pages/Account";
+import { SignInFrame } from "./components/SignInFrame";
 import { CustomerQueue } from "./pages/CustomerQueue";
 import { Datasets } from "./pages/Datasets";
 import { Evaluation } from "./pages/Evaluation";
@@ -85,47 +86,43 @@ function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
     }
   };
   return (
-    <>
-      <div className="strip">SYNTHETIC DATA ONLY / Simulated customers and returns / No real person or production accuracy claim</div>
-      <main id="main" className="signin">
-        <div className="brand">ARAI.</div>
-        <PageTitle title="Sign in">Every note and decision is recorded under the person who signed in.</PageTitle>
-        {refused && (
-          <p className="error" role="alert">
-            {signInMessage(refused)}
+    <SignInFrame>
+      <PageTitle title="Sign in">Every note and decision is recorded under the person who signed in.</PageTitle>
+      {refused && (
+        <p className="error" role="alert">
+          {signInMessage(refused)}
+        </p>
+      )}
+      {mode.loading ? (
+        <p className="muted">Loading...</p>
+      ) : mode.error ? (
+        <ErrorBox error={mode.error} retry={mode.reload} />
+      ) : mode.data === "password" ? (
+        <PasswordSignIn onSignedIn={onSignedIn} />
+      ) : sso ? (
+        <>
+          <p className="small">Sign in with your organisation account. Your roles come from your Keycloak groups.</p>
+          <p>
+            <a className="button primary" href={`${API}/auth/login?return_to=${encodeURIComponent(returnTo)}`}>
+              Sign in with Keycloak
+            </a>
           </p>
-        )}
-        {mode.loading ? (
-          <p className="muted">Loading...</p>
-        ) : mode.error ? (
-          <ErrorBox error={mode.error} retry={mode.reload} />
-        ) : mode.data === "password" ? (
-          <PasswordSignIn onSignedIn={onSignedIn} />
-        ) : sso ? (
-          <>
-            <p className="small">Sign in with your organisation account. Your roles come from your Keycloak groups.</p>
-            <p>
-              <a className="button primary" href={`${API}/auth/login?return_to=${encodeURIComponent(returnTo)}`}>
-                Sign in with Keycloak
-              </a>
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="small">Development login: choose who you are. Single sign-on through Keycloak replaces this list on a shared deployment.</p>
-            <div className="signin-users">
-              {(users.data?.users ?? []).map((user) => (
-                <button key={user.display_name} type="button" className="primary" disabled={busy !== null} onClick={() => signIn(user.display_name)}>
-                  {user.display_name}
-                  <small>{user.roles.join(", ")}</small>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        {error && <ErrorBox error={error} />}
-      </main>
-    </>
+        </>
+      ) : (
+        <>
+          <p className="small">Development login: choose who you are. Single sign-on through Keycloak replaces this list on a shared deployment.</p>
+          <div className="signin-users">
+            {(users.data?.users ?? []).map((user) => (
+              <button key={user.display_name} type="button" className="primary" disabled={busy !== null} onClick={() => signIn(user.display_name)}>
+                {user.display_name}
+                <small>{user.roles.join(", ")}</small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {error && <ErrorBox error={error} />}
+    </SignInFrame>
   );
 }
 
@@ -489,21 +486,17 @@ export default function App() {
   if (me.must_change_password) {
     // AM-81: a password an admin set is replaced by the person's own before anything else is served
     return (
-      <>
-        <div className="strip">SYNTHETIC DATA ONLY / Simulated customers and returns / No real person or production accuracy claim</div>
-        <main id="main" className="signin">
-          <div className="brand">ARAI.</div>
-          <PageTitle title="Choose your password">
-            Signed in as {me.display_name}. The password you signed in with was given to you; choose your own before you continue.
-          </PageTitle>
-          <ChangePassword forced onChanged={() => void refresh()} />
-          <p>
-            <button type="button" className="quiet" onClick={signOut}>
-              Sign out
-            </button>
-          </p>
-        </main>
-      </>
+      <SignInFrame>
+        <PageTitle title="Choose your password">
+          Signed in as {me.display_name}. The password you signed in with was given to you; choose your own before you continue.
+        </PageTitle>
+        <ChangePassword forced onChanged={() => void refresh()} />
+        <p>
+          <button type="button" className="quiet" onClick={signOut}>
+            Sign out
+          </button>
+        </p>
+      </SignInFrame>
     );
   }
   return (
