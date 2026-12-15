@@ -231,10 +231,23 @@ def snapshot_comparison(store: Store, run: dict) -> dict | None:
     """The run's review set against the previous snapshot's (decision AM-68): customers in both queues, new to this one, gone
     from it, and how many of this queue were decided in an earlier snapshot. None on a world's first scored snapshot."""
     previous = previous_snapshot(store, run)
+    kept = review_set_comparison(store, run, previous)
     if previous is None:
         return None
-    counts = store.snapshot_comparison(run["id"], previous["run_id"], run["world_id"], run["cutoff"])
-    return {"dataset_id": previous["dataset_id"], "run_id": previous["run_id"], "cutoff": _iso(previous["cutoff"]), **counts}
+    return {"dataset_id": previous["dataset_id"], "run_id": previous["run_id"], "cutoff": _iso(previous["cutoff"]),
+            "repeat": kept["repeat"], "new": kept["new"], "left": kept["left"],
+            **store.decided_before(run["world_id"], run["cutoff"], kept["queued"])}
+
+
+def review_set_comparison(store: Store, run: dict, previous: dict | None) -> dict:
+    """The part of the comparison that only the two runs' results decide, kept with the run (schema version 18): the worker
+    writes it when the run succeeds and, for earlier runs, while it is idle. It is worked out here, and kept, only for a
+    run that has none yet or whose previous snapshot has a newer reference run than the one it was worked out against."""
+    previous_run_id = previous["run_id"] if previous else None
+    kept = run.get("comparison")
+    if kept is None or kept.get("previous_run_id") != previous_run_id:
+        kept = store.save_run_comparison(run["id"], previous_run_id)
+    return kept
 
 
 def _previous_field(row: dict, history: dict | None) -> dict | None:

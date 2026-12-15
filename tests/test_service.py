@@ -2947,3 +2947,28 @@ def test_a_runs_refund_totals_are_kept_with_the_run_and_filled_in_for_earlier_ru
     listed = client.get(f"{API}/runs").json()["items"]
     assert next(r for r in listed if r["run_id"] == run["run_id"])["refunds"] == run["refunds"]
     assert store.get_run(run["run_id"])["refunds"] == {"totals": run["refunds"]}
+
+
+def test_a_runs_comparison_with_the_previous_snapshot_is_kept_with_the_run(client, env, written):
+    run = scored_run(client, env, written)
+    store = Store(env["config"].database_url)
+    # the worker kept it when the run succeeded; a world's first scored snapshot has nothing to compare with, and that is kept too
+    assert run["previous_snapshot"] is None and store.get_run(run["run_id"])["comparison"] == {"previous_run_id": None}
+    assert store.runs_without_comparison() == [] and worker.backfill_comparison(store) is False
+    # a run scored before schema version 18 has none kept: the idle worker fills it in, once
+    with store.transaction() as db:
+        db.execute("UPDATE runs SET comparison = NULL WHERE id = %s", (run["run_id"],))
+    assert store.runs_without_comparison() == [run["run_id"]]
+    assert worker.backfill_comparison(store) is True and worker.backfill_comparison(store) is False
+    # what is kept is the part the two runs decide; against itself every queued customer repeats, and the answer is the same as before
+    sets = store.review_set_comparison(run["run_id"], run["run_id"])
+    assert sets["repeat"] == run["selected_count"] == len(sets["queued"]) and sets["new"] == sets["left"] == 0
+    kept = store.save_run_comparison(run["run_id"], run["run_id"])
+    assert kept == dict(sets, previous_run_id=run["run_id"]) and store.get_run(run["run_id"])["comparison"] == kept
+    row = store.get_run(run["run_id"])
+    whole = store.snapshot_comparison(run["run_id"], run["run_id"], row["world_id"], row["cutoff"])
+    assert {k: whole[k] for k in ("repeat", "new", "left")} == {k: sets[k] for k in ("repeat", "new", "left")}
+    assert whole["confirmed_before"] == whole["cleared_before"] == 0
+    # kept against a run that is not the previous snapshot's reference run: a request works it out again and keeps that
+    assert client.get(f"{API}/runs/{run['run_id']}").json()["previous_snapshot"] is None
+    assert store.get_run(run["run_id"])["comparison"] == {"previous_run_id": None}
