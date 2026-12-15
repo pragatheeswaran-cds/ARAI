@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 import time
@@ -34,6 +35,12 @@ from psycopg.types.json import Jsonb
 from arai.service.config import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, ROLES, USERNAME_PATTERN, ServiceConfig
 from arai.service.oidc import Oidc, OidcError, display_name
 from arai.service.store import Store, new_id
+
+logger = logging.getLogger("arai.auth")
+# what of a sign-in event's detail also goes to the process log: codes, counts and roles, never a name or a typed reason
+LOGGED_DETAIL = ("status", "reason", "permission", "path", "mode", "bearer", "sessions_ended", "session_ended", "locked_minutes",
+                 "roles", "from", "to", "run_id")
+CODED_REASON_KINDS = ("refused", "session_ended")          # elsewhere `reason` is what an admin typed
 
 SESSION_COOKIE = "arai_session"
 CSRF_HEADER = "x-csrf-token"
@@ -256,6 +263,7 @@ class Auth:
         try:
             claims = self.oidc.verify(token, audience=self.config.oidc_api_audience)
         except OidcError as error:
+            logger.warning("request_id=%s bearer token refused: %s", request_id, error)
             self.log("refused", None, request_id, {"status": 401, "reason": error.code, "bearer": True})
             return None, error.code
         grants = self.oidc.grants(claims)
@@ -637,6 +645,11 @@ class Auth:
                 ORDER BY e.id DESC LIMIT %(limit)s""", {"user": user_id, "kind": kind, "before": before, "limit": limit}).fetchall()
 
     def log(self, kind: str, user_id: str | None, request_id: str | None, detail: dict) -> None:
+        """Record a sign-in event: a row of auth_events (the sign-in log an admin reads) and a line of the process log."""
+        shown = " ".join(f"{key}={detail[key]}" for key in LOGGED_DETAIL
+                         if key in detail and (key != "reason" or kind in CODED_REASON_KINDS))
+        logger.log(logging.WARNING if kind == "refused" else logging.INFO, "request_id=%s event=%s user=%s %s", request_id, kind,
+                   user_id, shown)
         with self.store.transaction() as db:
             db.execute("INSERT INTO auth_events (kind, user_id, request_id, detail) VALUES (%s, %s, %s, %s)",
                        (kind, user_id, request_id, Jsonb(detail)))

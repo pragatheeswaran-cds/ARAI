@@ -173,18 +173,18 @@ def _db_migrate(args) -> int:
 def _serve(args) -> int:
     import uvicorn
 
+    from arai import logs
     from arai.service.api import create_app
+    logs.configure()
     uvicorn.run(create_app(_service(args), with_worker=args.with_worker), host=args.host, port=args.port, log_level="info")
     return 0
 
 
 def _local(args) -> int:
     """One command for a local rehearsal: an embedded PostgreSQL, the API, the worker and the built UI."""
-    import logging
-
     import uvicorn
 
-    from arai import paths
+    from arai import logs, paths
     from arai.service.api import create_app
     from arai.service.config import ServiceConfig
     try:
@@ -192,7 +192,7 @@ def _local(args) -> int:
     except ImportError:
         print("The embedded PostgreSQL is a development dependency: run `uv sync` (or use docker compose).")
         return 1
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logs.configure()
     server = pgserver.get_server(args.pg_dir or paths.POSTGRES_DIR)
     static = paths.REPO_ROOT / "web" / "dist"
     if not (static / "index.html").is_file():
@@ -213,7 +213,6 @@ def _baseline_rehearsal(args) -> int:
     The fixture is rebuilt from the current artifacts when it is missing, names a bundle that is not there, or --fresh
     is given. On first start the demo world is registered and scored with the rule.
     """
-    import logging
     import shutil
     import threading
     import time
@@ -221,7 +220,7 @@ def _baseline_rehearsal(args) -> int:
     import httpx
     import uvicorn
 
-    from arai import bundles, paths
+    from arai import bundles, logs, paths
     from arai.operational import TABLES
     from arai.service.api import create_app
     from arai.service.config import ServiceConfig
@@ -230,7 +229,7 @@ def _baseline_rehearsal(args) -> int:
     except ImportError:
         print("The embedded PostgreSQL is a development dependency: run `uv sync`.")
         return 1
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logs.configure()
     work = paths.REPO_ROOT / "rehearsal" / "baseline"
     root = work / "artifacts"
     if args.fresh:
@@ -387,11 +386,10 @@ def _db_clean(args) -> int:
 
 
 def _worker(args) -> int:
-    import logging
-
+    from arai import logs
     from arai.service import worker
     from arai.service.store import Store
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logs.configure()
     config = _service(args)
     store = Store(config.database_url)
     store.migrate()

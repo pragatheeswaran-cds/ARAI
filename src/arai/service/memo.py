@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
@@ -216,6 +217,9 @@ def write_memos(config, store, run_id: str, case_of, client=None) -> dict:
     client = client if client is not None else make_client(config.anthropic_api_key)
     customers = store.selected_customer_ids(run_id)
     counts, lock = {"ok": 0, "unavailable": 0}, threading.Lock()
+    reasons: dict = {}                                                      # why memos are unavailable, by code
+    started = time.monotonic()
+    log.info("run=%s memos drafting: selected=%d model=%s api_key=%s", run_id, len(customers), model, "set" if client is not None else "unset")
 
     def one(customer_id: str) -> None:
         try:
@@ -227,14 +231,21 @@ def write_memos(config, store, run_id: str, case_of, client=None) -> dict:
         store.write_memo(run_id, row)
         with lock:
             counts[row["status"]] += 1
+            if row["status"] != "ok":                                       # the code only: a gate reason may quote the draft
+                code = str(row["reason"]).split(":")[0]
+                reasons[code] = reasons.get(code, 0) + 1
 
     if client is None:                                                      # nothing to call: record the reason, read no case
         for customer_id in customers:
             store.write_memo(run_id, {"customer_id": customer_id, "status": "unavailable", "attempts": 0, "reason": "no_api_key",
                                       "model": model, "generated_at": datetime.now(UTC), "memo": None})
             counts["unavailable"] += 1
+        if customers:
+            reasons["no_api_key"] = len(customers)
     else:
         with ThreadPoolExecutor(max_workers=POOL) as pool:
             list(pool.map(one, customers))
-    log.info("run=%s memos ok=%d unavailable=%d", run_id, counts["ok"], counts["unavailable"])
+    log.log(logging.WARNING if client is not None and counts["unavailable"] else logging.INFO,
+            "run=%s memos ok=%d unavailable=%d reasons=%s duration=%.1fs", run_id, counts["ok"], counts["unavailable"],
+            ",".join(f"{code}:{n}" for code, n in sorted(reasons.items())) or None, time.monotonic() - started)
     return counts

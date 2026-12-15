@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import threading
 import uuid
@@ -107,6 +108,9 @@ GATE_SQL = {"ESCALATE": f"c.selected_for_review AND {_ESCALATE}", "HOLD": f"c.se
             "LOW": f"c.eligibility_status = 'eligible' AND NOT c.selected_for_review AND NOT {_WARNING}"}
 
 
+log = logging.getLogger("arai.store")
+
+
 class Cancelled(Exception):
     """The run's cancel was requested; the worker stops at the stage that saw it."""
 
@@ -185,6 +189,7 @@ class Store:
                 db.execute(path.read_text(encoding="utf-8"))
                 db.execute("INSERT INTO schema_migrations (version) VALUES (%s)", (path.stem,))
                 applied.append(path.stem)
+                log.info("migration applied: %s", path.stem)
         return applied
 
     def schema_version(self) -> str | None:

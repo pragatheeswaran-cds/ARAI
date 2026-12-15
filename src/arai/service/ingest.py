@@ -64,6 +64,7 @@ def sync_published(config: ServiceConfig, store: Store) -> list:
                                "report_key": rel(path), "selection_key": rel(base / "selection.json"),
                                "test_key": rel(base / "reports" / "test.json")}, report, world, rows, cutoff)
         loaded.append(report["summary"]["experiment_id"])
+        log.info("experiment=%s report loaded: truth_world=%s truth_rows=%d", loaded[-1], world, len(rows))
     return loaded
 
 
@@ -79,6 +80,7 @@ def import_legacy_runs(config: ServiceConfig, store: Store) -> dict:
         if not all((directory / name).is_file() for name in names):
             store.mark_output_missing(run_id)
             missing.append(run_id)
+            log.warning("run=%s its result files are gone; marked failed (output_missing)", run_id)
             continue
         try:
             summary = json.loads((directory / "run.json").read_text(encoding="utf-8"))
@@ -86,6 +88,7 @@ def import_legacy_runs(config: ServiceConfig, store: Store) -> dict:
             output = RunOutput(summary=summary, **{name: pd.read_parquet(directory / f"{name}.parquet") for name in present})
             if store.import_results(run_id, summary, results.tables(output)):
                 imported.append(run_id)
+                log.info("run=%s result files imported into the database", run_id)
         except Exception:                                        # one unreadable run must not stop the others
             log.exception("run=%s result files could not be imported; the run stays unavailable until they can", run_id)
     return {"imported": imported, "output_missing": missing}

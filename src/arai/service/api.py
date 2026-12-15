@@ -10,6 +10,7 @@ import csv
 import io
 import logging
 import shutil
+import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -231,6 +232,7 @@ class Service:
         self.auth = auth.Auth(config, self.store)
         self._active_cache: tuple | None = None
         self._refunds: dict[str, dict | None] = {}  # by run: a succeeded run's results never change
+        self._active_logged: tuple | None = None    # the active state last written to the log
         self.worker_thread = None
 
     def _active_signature(self, pointer: dict | None) -> tuple:
@@ -249,12 +251,26 @@ class Service:
         pointer = bundles.read_active(self.config.artifact_root)
         if pointer is None:
             self._active_cache = None
-            return {"pointer": None, "bundle": None, "error": "no bundle has been activated"}
+            return self._log_active({"pointer": None, "bundle": None, "error": "no bundle has been activated"})
         signature = self._active_signature({"ids": [i for i in (pointer["baseline_id"], pointer["model_id"]) if i]})
         if self._active_cache and self._active_cache[0] == signature:
             return self._active_cache[1]
         state = self._verify_active(pointer)
         self._active_cache = (signature, state) if state["error"] is None else None
+        return self._log_active(state)
+
+    def _log_active(self, state: dict) -> dict:
+        """Write the active state to the log when it changes, not on every health check that finds it unchanged."""
+        pointer = state["pointer"] or {}
+        seen = (pointer.get("model_id"), pointer.get("baseline_id"), state["error"])
+        if seen != self._active_logged:
+            self._active_logged = seen
+            if state["error"] is None:
+                log.info("active bundle verified: model=%s baseline=%s kind=%s", seen[0], seen[1], state["bundle"].kind)
+            elif state["pointer"] is None:
+                log.warning("no bundle has been activated; scoring is blocked")
+            else:
+                log.error("active bundle failed verification; scoring is blocked: model=%s baseline=%s error=%s", *seen)
         return state
 
     def _verify_active(self, pointer: dict) -> dict:
@@ -300,6 +316,8 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        log.info("starting: profile=%s auth_mode=%s worker=%s ui=%s", config.profile, config.mode,
+                 "in_process" if with_worker else "separate", "served" if static_dir is not None else "not_served")
         service.store.migrate()
         created = service.auth.seed_password_users()                # AM-81: the configured accounts that do not exist yet
         if created:
@@ -309,11 +327,16 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
         if with_worker:                                   # local profile: the one worker lives in this process
             worker.reconcile(config, service.store)       # also loads published experiments; the API itself reads no data file
             service.worker_thread, stop = worker.start_thread(config, service.store)
+        log.info("started: schema=%s", service.store.schema_version())
         yield
+        log.info("stopping")
         if stop:
             stop.set()
             service.worker_thread.join(timeout=30)        # it shares the pool: let it finish its stage first
+            if service.worker_thread.is_alive():
+                log.warning("the worker did not finish its stage within 30s; its run will be marked interrupted at the next start")
         service.store.close()
+        log.info("stopped")
 
     app = FastAPI(title="ARAI development API", version="1.12.0", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.service = service
@@ -324,17 +347,42 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
         return JSONResponse(status_code=status, headers=headers, content={
             "error_code": code, "message": message, "request_id": request_id, "details": details or []})
 
+    def refuse(request: Request, status: int, code: str, message: str, details: list | None = None):
+        """An error answer, with its code kept for the request's log line."""
+        request.state.error_code = code
+        return error_response(status, code, message, getattr(request.state, "request_id", None) or uuid.uuid4().hex, details)
+
+    def log_request(request: Request, status: int, started: float) -> None:
+        """The request's log line: an error for a 5xx, otherwise a line for everything that was refused or changed something.
+        A read that succeeded is written only at DEBUG; uvicorn's access line already names it. The path is the route's
+        template and the user an opaque id, so no customer identifier, name, note or query reaches the log."""
+        changes = request.method not in ("GET", "HEAD", "OPTIONS")
+        level = logging.ERROR if status >= 500 else logging.INFO if status >= 400 or changes else logging.DEBUG
+        if not log.isEnabledFor(level):
+            return
+        user = getattr(request.state, "user", None)
+        log.log(level, "request_id=%s method=%s path=%s status=%d duration_ms=%.0f user=%s error_code=%s", request.state.request_id,
+                request.method, getattr(request.scope.get("route"), "path", None) or "(unmatched)", status,
+                (time.perf_counter() - started) * 1000, user.id if user is not None else None,
+                getattr(request.state, "error_code", None))
+
     @app.middleware("http")
     async def request_context(request: Request, call_next):
         request.state.request_id = uuid.uuid4().hex
+        started = time.perf_counter()
         if "\x00" in unquote(request.url.path) or "\x00" in unquote(request.url.query):
+            request.state.error_code = "invalid_request"
+            log_request(request, 422, started)
             return error_response(422, "invalid_request", "The request carries a NUL byte.", request.state.request_id)
         try:
             response = await call_next(request)
         except Exception:                                           # never leak a stack, path or secret
             log.exception("request_id=%s unhandled error", request.state.request_id)
+            request.state.error_code = "internal_error"
+            log_request(request, 500, started)
             return error_response(500, "internal_error", "Unexpected error. Quote the request id when reporting it.",
                                   request.state.request_id, headers={"x-request-id": request.state.request_id})
+        log_request(request, response.status_code, started)
         response.headers["x-request-id"] = request.state.request_id
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
@@ -345,31 +393,31 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, error: ApiError):
-        return error_response(error.status, error.code, error.message, request.state.request_id, error.details)
+        return refuse(request, error.status, error.code, error.message, error.details)
 
     @app.exception_handler(NotFound)
     async def not_found(request: Request, error: NotFound):
-        return error_response(404, "not_found", error.message, request.state.request_id)
+        return refuse(request, 404, "not_found", error.message)
 
     @app.exception_handler(Conflict)
     async def conflict(request: Request, error: Conflict):
-        return error_response(409, error.code, error.message, request.state.request_id)
+        return refuse(request, 409, error.code, error.message)
 
     @app.exception_handler(views.BadCursor)
     async def bad_cursor(request: Request, error: views.BadCursor):
-        return error_response(422, "invalid_cursor", str(error), request.state.request_id)
+        return refuse(request, 422, "invalid_cursor", str(error))
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, error: RequestValidationError):
         details = [{"rule_id": "request." + str(e.get("type", "invalid")), "table": None,
                     "row_key": ".".join(str(p) for p in e.get("loc", ())), "count": 1} for e in error.errors()]
-        return error_response(422, "invalid_request", "The request does not match the API contract.", request.state.request_id, details)
+        return refuse(request, 422, "invalid_request", "The request does not match the API contract.", details)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, error: StarletteHTTPException):
         code = {404: "not_found", 405: "method_not_allowed", 413: "too_large"}.get(error.status_code, "http_error")
         message = {404: "Unknown resource.", 405: "Method not allowed."}.get(error.status_code, "Request refused.")
-        return error_response(error.status_code, code, message, getattr(request.state, "request_id", uuid.uuid4().hex))
+        return refuse(request, error.status_code, code, message)
 
     def authorize(request: Request):
         """Every route's permission, before anything else (AM-69): public routes pass, others need a live session, a POST or
@@ -663,15 +711,22 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
                 raise ApiError(422, "invalid_upload", "File names may not contain a path.",
                                [{"rule_id": "upload.path", "table": name, "row_key": None, "count": 1}])
             files[name] = await part.read()
+        size, began = sum(len(content) for content in files.values()), time.perf_counter()
         try:
             # validation and storage take seconds for a full world: off the event loop, so other requests keep being served
             row, created = await run_in_threadpool(datasets.register, service.store, config.artifact_root, manifest, files)
         except datasets.TooLarge:
+            log.info("request_id=%s upload refused: error_code=too_large bytes=%d", request.state.request_id, size)
             raise ApiError(413, "too_large", "The upload exceeds the size or row limit.") from None
         except datasets.Rejected as rejected:
             details = [{"rule_id": v["rule_id"], "table": v["table"], "row_key": v["row_key"], "count": v["count"]}
                        for v in (rejected.report.violations if rejected.report else [])]
+            log.info("request_id=%s upload rejected: error_code=%s bytes=%d violations=%d rules=%s", request.state.request_id,
+                     rejected.code, size, len(details), ",".join(sorted({str(d["rule_id"]) for d in details})[:20]))
             raise ApiError(422, rejected.code, rejected.message, details) from None
+        log.info("request_id=%s dataset=%s %s: world=%s customers=%d bytes=%d manifest_hash=%s duration=%.1fs", request.state.request_id,
+                 row["id"], "registered" if created else "already registered", row["world_id"], row["customer_count"], size,
+                 row["manifest_hash"][:12], time.perf_counter() - began)
         return JSONResponse(status_code=201 if created else 200, content=dataset_body(row))
 
     @api.get("/datasets/{dataset_id}")
@@ -679,15 +734,19 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
         return dataset_body(service.store.get_dataset(dataset_id))
 
     @api.delete("/datasets/{dataset_id}", status_code=204)
-    def delete_dataset(dataset_id: str):
+    def delete_dataset(request: Request, dataset_id: str):
         """Remove a dataset registered by mistake, with its stored files, while no run was scored on it (409 dataset_in_use)."""
         row = service.store.delete_dataset(dataset_id)
-        shutil.rmtree(Path(config.artifact_root) / row["artifact_key"], ignore_errors=True)
+        folder = Path(config.artifact_root) / row["artifact_key"]
+        shutil.rmtree(folder, ignore_errors=True)
+        log.info("request_id=%s dataset=%s deleted: world=%s", request.state.request_id, row["id"], row["world_id"])
+        if folder.exists():
+            log.warning("request_id=%s dataset=%s its stored files could not be removed", request.state.request_id, row["id"])
         return Response(status_code=204)
 
     # ------------------------------------------------------------------ runs
     @api.post("/runs", status_code=202)
-    def submit_run(body: RunRequest):
+    def submit_run(request: Request, body: RunRequest):
         service.store.get_dataset(body.dataset_id)                         # unknown dataset: 404
         state = service.sync_active()
         if body.model_id is None:
@@ -708,8 +767,10 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
             except bundles.BundleError:
                 raise ApiError(409, "model_not_ready", "That model's bundle failed verification.") from None
             model_id = body.model_id
-        run, _ = service.store.submit_run(body.dataset_id, model_id, body.idempotency_key,
-                                          request_hash({"dataset_id": body.dataset_id, "model_id": body.model_id}))
+        run, created = service.store.submit_run(body.dataset_id, model_id, body.idempotency_key,
+                                                request_hash({"dataset_id": body.dataset_id, "model_id": body.model_id}))
+        log.info("request_id=%s run=%s %s: dataset=%s model=%s", request.state.request_id, run["id"],
+                 "queued" if created else "already submitted with this idempotency key", body.dataset_id, model_id)
         return service.run_body(service.store.get_run(run["id"]))
 
     @api.get("/runs")
@@ -725,9 +786,11 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
         return service.run_body(service.store.get_run(run_id))
 
     @api.post("/runs/{run_id}/cancel", status_code=202)
-    def cancel_run(run_id: str):
+    def cancel_run(request: Request, run_id: str):
         """Stop a run that has not finished: a queued run at once, a running run at its next stage. Nothing published is touched."""
-        return service.run_body(service.store.request_cancel(run_id))
+        run = service.store.request_cancel(run_id)
+        log.info("request_id=%s run=%s cancel requested: status=%s stage=%s", request.state.request_id, run_id, run["status"], run["stage"])
+        return service.run_body(run)
 
     # ------------------------------------------------------------------ customers
     def queue_filters(request: Request, review_only: bool = True,
@@ -779,12 +842,14 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
         buffer = io.StringIO()
         writer = csv.writer(buffer, lineterminator="\r\n")
         writer.writerow(views.EXPORT_COLUMNS)
-        after = None
+        after, rows = None, 0
         while True:
             items, after = views.customer_queue(service.store, run, filters, after, 500)
             writer.writerows(views.export_row(item, run) for item in items)
+            rows += len(items)
             if after is None:
                 break
+        log.info("request_id=%s run=%s queue exported: rows=%d user=%s", request.state.request_id, run_id, rows, request.state.user.id)
         name = f"arai-{run['world_id']}-{run_id}-queue.csv"
         return Response(content=buffer.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -840,7 +905,11 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
             except Conflict as refusal:
                 results.append({"customer_id": customer_id, "status": "refused", "review_id": None, "error_code": refusal.code,
                                 "message": str(refusal)})
-        return {"run_id": run_id, "kind": body.kind, "recorded": sum(r["status"] == "recorded" for r in results), "results": results}
+        recorded = sum(r["status"] == "recorded" for r in results)
+        log.info("request_id=%s run=%s bulk reviews: kind=%s disposition=%s asked=%d recorded=%d refused=%d refusals=%s user=%s",
+                 request.state.request_id, run_id, body.kind, body.disposition, len(results), recorded, len(results) - recorded,
+                 ",".join(sorted({r["error_code"] for r in results if r["error_code"]})) or None, user.id)
+        return {"run_id": run_id, "kind": body.kind, "recorded": recorded, "results": results}
 
     @api.get("/notifications")
     def list_notifications(request: Request):
@@ -895,9 +964,11 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
                   "disposition": body.disposition, "note": body.note, "kind": body.kind}
         if not body.note.strip():
             raise ApiError(422, "invalid_request", "A note is required.")
-        row, _ = service.store.append_review(review, body.idempotency_key, request_hash(
+        row, created = service.store.append_review(review, body.idempotency_key, request_hash(
             {"author": user.id, "disposition": body.disposition, "note": body.note, "kind": body.kind}),
             in_queue=bool(customer["selected_for_review"]))
+        log.info("request_id=%s review=%s %s: run=%s kind=%s disposition=%s user=%s", request.state.request_id, row["id"],
+                 "recorded" if created else "already recorded with this idempotency key", run_id, body.kind, body.disposition, user.id)
         return review_body(row)
 
     # ------------------------------------------------------------------ styles
@@ -919,12 +990,14 @@ def create_app(config: ServiceConfig | None = None, with_worker: bool = False, s
         buffer = io.StringIO()
         writer = csv.writer(buffer, lineterminator="\r\n")
         writer.writerow(views.STYLE_EXPORT_COLUMNS)
-        after = None
+        after, rows = None, 0
         while True:
             items, after = views.style_queue(service.store, run_id, state, after, 500)
             writer.writerows(views.style_export_row(item) for item in items)
+            rows += len(items)
             if after is None:
                 break
+        log.info("request_id=%s run=%s styles exported: rows=%d user=%s", request.state.request_id, run_id, rows, request.state.user.id)
         name = f"arai-{run['world_id']}-{run_id}-styles.csv"
         return Response(content=buffer.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
