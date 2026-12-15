@@ -4,7 +4,7 @@ import { ApiError, allPages, api, newKey, type Case, type Community, type Curves
 import { useSession, useWorkspace } from "../App";
 import { Chips, GateBadge, SCORE_HELP, StateBadge, TierBadge, workflowNote } from "../components/CustomerTable";
 
-import { Badge, Callout, CopyId, ErrorBox, LoadState, PageTitle, Panel, Row, ist, label, number, percent, rupees, shortId, useLoad, useModelDetail } from "../components/ui";
+import { Badge, Callout, CopyId, ErrorBox, Kpis, LoadState, PageTitle, Panel, Row, ist, label, number, percent, rupees, shortId, useLoad, useModelDetail } from "../components/ui";
 import { CLEARED_REASON, GATE_HELP, GATE_LABEL, GATE_MEANING, OUTCOME_LABEL, STATE_LABEL, TIER_LABEL, VERDICT, caseId, caseSummary, clearedHeavyReturner, earlierDecisionNote, hasCase, historyNote, notObserved, rawRate, snapshotDate } from "../derive";
 
 /** A family counts as carrying the score when a typical customer's values there move it by a point or more. */
@@ -50,24 +50,6 @@ const TAB_ICON: Record<Tab, ReactNode> = {
   ),
   notes: <path d="M6 3h9l4 4v14H6zM9 9h6M9 13h6M9 17h4" />,
 };
-
-type Kpi = { name: string; value: ReactNode; note?: ReactNode; title?: string };
-/** The strip of headline figures at the top of a tab. */
-function Kpis({ caption, items }: { caption: string; items: Kpi[] }) {
-  return (
-    <section className="kpis" aria-label={caption}>
-      {items.map((item) => (
-        <div className="kpi" key={item.name}>
-          <div className="kpi-name">{item.name}</div>
-          <div className="kpi-value" title={item.title}>
-            {item.value}
-          </div>
-          {item.note && <small>{item.note}</small>}
-        </div>
-      ))}
-    </section>
-  );
-}
 
 /** A modal dialog: focus moves in and stays in, Escape or a click outside closes it, and focus goes back where it was. */
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -1201,18 +1183,17 @@ export function CustomerCase() {
           </nav>
         )}
       </div>
-      <div className="case-head">
-        <div>
-          <div className="crumbs small">
+      <PageTitle
+        title="Investigation Details"
+        crumbs={
+          <>
             <Link to={investigations}>Investigations</Link> / {named ?? customerId}
-          </div>
-          <PageTitle title="Investigation Details">
-            {named ? `${named} | Customer ${customerId}` : `Customer ${customerId}`} <CopyId id={customerId} showId={false} />
-            {data ? ` | Snapshot: ${snapshotDate(data.cutoff)}` : ""}. Observed evidence for a human reviewer; it is not a finding of misconduct.
-          </PageTitle>
-        </div>
-        {data && c && (
-          <div className="case-actions">
+          </>
+        }
+        actions={
+          data &&
+          c && (
+            <>
             {reviewer ? (
               <button
                 type="button"
@@ -1242,9 +1223,13 @@ export function CustomerCase() {
                 Download case summary
               </button>
             )}
-          </div>
-        )}
-      </div>
+            </>
+          )
+        }
+      >
+        {named ? `${named} | Customer ${customerId}` : `Customer ${customerId}`} <CopyId id={customerId} showId={false} />
+        {data ? ` | Snapshot: ${snapshotDate(data.cutoff)}` : ""}. Observed evidence for a human reviewer; it is not a finding of misconduct.
+      </PageTitle>
       <LoadState state={state} />
       {data && c && (
         <>

@@ -98,7 +98,9 @@ export function ModelDetailToggle() {
 }
 
 // ---------------------------------------------------------------- building blocks
-export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
+/** The head of a page: where it sits (`crumbs`, on a page reached from a list), its name, a sentence about it, and
+ *  what can be done with the whole page (`actions`, at the right). */
+export function PageTitle({ title, children, crumbs, actions }: { title: string; children?: ReactNode; crumbs?: ReactNode; actions?: ReactNode }) {
   useEffect(() => {
     document.title = `${title} - ARAI`; // each screen names itself in the tab and in a screen reader's page list
     return () => {
@@ -108,11 +110,34 @@ export function PageTitle({ title, children }: { title: string; children?: React
   return (
     <div className="heading">
       <div>
-        <div className="eyebrow">ARAI / {title.toUpperCase()}</div>
+        {crumbs && (
+          <nav className="crumbs small" aria-label="Breadcrumb">
+            {crumbs}
+          </nav>
+        )}
         <h1>{title}</h1>
         {children && <p className="muted">{children}</p>}
       </div>
+      {actions && <div className="heading-actions">{actions}</div>}
     </div>
+  );
+}
+
+export type Kpi = { name: string; value: ReactNode; note?: ReactNode; title?: string };
+/** A strip of headline figures in one card, at the top of a page or a tab. `caption` names the strip for a screen reader. */
+export function Kpis({ caption, items }: { caption: string; items: Kpi[] }) {
+  return (
+    <section className="kpis" aria-label={caption}>
+      {items.map((item) => (
+        <div className="kpi" key={item.name}>
+          <div className="kpi-name">{item.name}</div>
+          <div className="kpi-value" title={item.title}>
+            {item.value}
+          </div>
+          {item.note && <small>{item.note}</small>}
+        </div>
+      ))}
+    </section>
   );
 }
 

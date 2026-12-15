@@ -72,7 +72,14 @@ export function CustomerProfile() {
       <Link className="button back" to={`/runs/${runId}/profiles`}>
         Back to Customers
       </Link>
-      <PageTitle title="Customer Intelligence">
+      <PageTitle
+        title="Customer Intelligence"
+        crumbs={
+          <>
+            <Link to={`/runs/${runId}/profiles`}>Customers</Link> / {customerId}
+          </>
+        }
+      >
         Customer behaviour, return trends and risk indicators for {customerId} in this snapshot. Observed evidence for a human reviewer; it is not a
         finding of misconduct.
       </PageTitle>

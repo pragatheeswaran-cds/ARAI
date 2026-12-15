@@ -4,8 +4,8 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { allPages, api, type CommunityGroup, type Review } from "../api";
 import { useSession, useWorkspace } from "../App";
 import { CustomerTable, TierBadge } from "../components/CustomerTable";
-import { Badge, Callout, LoadState, PageTitle, Panel, Row, ist, label, number, percent, useLoad } from "../components/ui";
-import { caseId } from "../derive";
+import { Badge, Callout, Kpis, LoadState, PageTitle, Panel, Row, ist, label, number, percent, useLoad } from "../components/ui";
+import { caseId, snapshotDate } from "../derive";
 import { ChangePassword } from "./Account";
 
 // ---------------------------------------------------------------- investigations
@@ -16,6 +16,17 @@ export function Investigations() {
   return (
     <>
       <PageTitle title="Investigations">The cases you opened in this snapshot that are still in review or escalated.</PageTitle>
+      {mine.data && mine.data.length > 0 && (
+        <Kpis
+          caption="Your open investigations"
+          items={[
+            { name: "Open investigations", value: number(mine.data.length), note: "cases you opened that are not decided yet" },
+            { name: "In review", value: number(mine.data.filter((c) => c.workflow.state === "in_review").length), note: "yours to clear or escalate" },
+            { name: "Escalated", value: number(mine.data.filter((c) => c.workflow.state === "escalated").length), note: "with the investigation team; a lead closes them" },
+            { name: "Snapshot", value: run ? snapshotDate(run.cutoff) : "n/a", note: run ? `world ${run.world_id}` : undefined },
+          ]}
+        />
+      )}
       <Panel>
         <LoadState state={mine} empty={!!mine.data && mine.data.length === 0}>
           You have no open case in this snapshot. Open one from the <Link to={`/runs/${runId}/customers`}>Risk Queue</Link>.
