@@ -5,7 +5,7 @@ import { useSession, useWorkspace } from "../App";
 import { Chips, GateBadge, SCORE_HELP, StateBadge, TierBadge, workflowNote } from "../components/CustomerTable";
 
 import { Badge, Callout, CopyId, ErrorBox, Kpis, LoadState, PageTitle, Panel, Row, ist, label, number, percent, rupees, shortId, useLoad, useModelDetail } from "../components/ui";
-import { CLEARED_REASON, GATE_HELP, GATE_LABEL, GATE_MEANING, OUTCOME_LABEL, STATE_LABEL, TIER_LABEL, VERDICT, caseId, caseSummary, clearedHeavyReturner, earlierDecisionNote, hasCase, historyNote, notObserved, rawRate, snapshotDate } from "../derive";
+import { CLEARED_REASON, GATE_HELP, GATE_LABEL, GATE_MEANING, OUTCOME_LABEL, STATE_LABEL, TIER_LABEL, VERDICT, caseId, caseSummary, clearedHeavyReturner, earlierDecisionNote, hasCase, historyNote, mayHaveCurves, notObserved, rawRate, snapshotDate } from "../derive";
 
 /** A family counts as carrying the score when a typical customer's values there move it by a point or more. */
 const LEANS_ON = 1;
@@ -1125,9 +1125,11 @@ export function CustomerCase() {
   const state = useLoad(() => api.customerCase(runId, customerId), [runId, customerId]);
   const extras = useLoad(async () => {
     const distribution = await api.scoreDistribution(runId).catch(() => null);
-    const curves = experiment && run ? await api.curves(experiment.experiment_id, runId).catch(() => null) : null;
+    // the open run is the workspace's when their ids agree; only then is its world known here
+    const world = run?.run_id === runId ? run.world_id : null;
+    const curves = experiment && mayHaveCurves(experiment, world) ? await api.curves(experiment.experiment_id, runId).catch(() => null) : null;
     return { distribution, curves };
-  }, [runId, experiment?.experiment_id]);
+  }, [runId, experiment?.experiment_id, run?.run_id]);
   const data = state.data;
   const c = data?.customer;
   // the reader's own open cases, for the pager; read again when this case changes state, because that changes the list

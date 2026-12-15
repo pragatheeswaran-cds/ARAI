@@ -1,6 +1,6 @@
 // Rules the UI applies itself, each in one place (frontend data plan, section 4). Every rule reads fields the API serves
 // and mirrors a server rule where one exists. Nothing here changes a score, a rank or a selection.
-import type { Customer, Dataset, GateOutcome, Run, Style, Tier, WorkflowState } from "./api";
+import type { Customer, Dataset, ExperimentSummary, GateOutcome, Run, Style, Tier, WorkflowState } from "./api";
 import { ist, shortId } from "./components/ui";
 
 /** The dataset as the run strip names it: world and purpose. */
@@ -327,4 +327,13 @@ export function inrShort(value: number): string {
   if (value >= 1e5) return "₹" + (value / 1e5).toFixed(1) + " L";
   if (value >= 1e3) return "₹" + (value / 1e3).toFixed(0) + "K";
   return "₹" + value.toFixed(0);
+}
+
+/** Whether a run can have evaluation curves: they exist only for a run on the experiment's demonstration world, whose
+ *  synthetic truth was published, and the API answers 409 world_mismatch for any other. A world is named after its seed
+ *  ("W5401"). A report that lists no demonstration seed (published before contract 1.10.0) cannot tell, so the request
+ *  is made; a run on an earlier snapshot of the demonstration world is still refused by the API. */
+export function mayHaveCurves(experiment: Pick<ExperimentSummary, "demo_seeds"> | null, worldId: string | null | undefined): boolean {
+  if (!experiment || !worldId) return false;
+  return experiment.demo_seeds.length === 0 || experiment.demo_seeds.some((seed) => `W${seed}` === worldId);
 }

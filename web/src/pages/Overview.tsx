@@ -6,7 +6,7 @@ import { useState } from "react";
 import { BLUE, Donut, LineChart, SLATE, VBars } from "../components/charts";
 import { tagLabel } from "../components/CustomerTable";
 import { Callout, LoadState, PageTitle, Panel, Row, Stat, ist, label, number, percent, useLoad } from "../components/ui";
-import { TIER_LABEL, change, inrLakh, inrShort, periods, snapshotDate } from "../derive";
+import { TIER_LABEL, change, inrLakh, inrShort, mayHaveCurves, periods, snapshotDate } from "../derive";
 
 const RANGES: [number, string][] = [
   [30, "Last 30 days"],
@@ -33,7 +33,7 @@ export function Overview() {
     if (!run || run.status !== "succeeded") return null;
     const [insights, curves] = await Promise.all([
       api.insights(run.run_id),
-      experiment ? api.curves(experiment.experiment_id, run.run_id, 2000).catch(() => null) : null,
+      experiment && mayHaveCurves(experiment, run.world_id) ? api.curves(experiment.experiment_id, run.run_id, 2000).catch(() => null) : null,
     ]);
     return { insights, curves };
   }, [run?.run_id, run?.status, experiment?.experiment_id]);
