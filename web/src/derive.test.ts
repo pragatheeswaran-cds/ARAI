@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Customer, Run, Style } from "./api";
-import { caseId, clearedHeavyReturner, hasCase,earlierDecisionNote, groupByCommunity, headlinePair, historyNote, latestSnapshotRun, snapshotChoices, snapshotDate, stepper, thresholdFor } from "./derive";
+import { caseId, clearedHeavyReturner, hasCase,earlierDecisionNote, groupByCommunity, headlinePair, historyNote, latestSnapshotRun, mayHaveCurves, snapshotChoices, snapshotDate, stepper, thresholdFor } from "./derive";
 
 const run = (over: Partial<Run>): Run =>
   ({
@@ -168,5 +168,18 @@ describe("snapshots of one world (contract 1.15.0)", () => {
     expect(snapshotChoices(runs, "aug-first").map((c) => c.run.run_id)).toEqual(["other", "sep", "aug-rescore", "aug-first"]);
     expect(snapshotChoices(runs, "aug-first").at(-1)?.label).toBe("W5401 / 09 Aug 2026 / earlier run aug-first");
     expect(snapshotChoices(runs, "sep-running")).toHaveLength(3);
+  });
+});
+
+describe("evaluation curves are asked for only where they can exist", () => {
+  it("asks for a run on a demonstration world and not for another world", () => {
+    expect(mayHaveCurves({ demo_seeds: [5401] }, "W5401")).toBe(true);
+    expect(mayHaveCurves({ demo_seeds: [5401] }, "W3301")).toBe(false);
+    expect(mayHaveCurves({ demo_seeds: [5401, 5402] }, "W5402")).toBe(true);
+  });
+  it("asks when the report lists no demonstration seed, and never without an experiment or a world", () => {
+    expect(mayHaveCurves({ demo_seeds: [] }, "W3301")).toBe(true);
+    expect(mayHaveCurves(null, "W5401")).toBe(false);
+    expect(mayHaveCurves({ demo_seeds: [5401] }, null)).toBe(false);
   });
 });
