@@ -350,12 +350,13 @@ on): the rule would never have shown this case.
   Rate** about 20%, and **vs Expected**: 2.1 times expected, above the usual range for this basket.
 - **Expected vs Actual Returns.** The same three numbers as a chart: the usual range as a band, the expected
   figure and the requested units marked on it. The **Refunds paid** row under it: INR 24,365, none of it on
-  transaction claims.
-- **Return Timing & Composition.** The raw counts: 4 of 13 item-return lines late in their window, and what the
-  reasons and claims add up to.
+  transaction claims. When a customer bought two or more sizes of one style in one order, a row here says how many
+  units that was and how many were kept: the ordinary reason for a high return count.
+- **Return Timing & Composition.** The median day after delivery on which returns were requested, then the raw
+  counts: 4 of 13 item-return lines late in their window, and what the reasons and claims add up to.
 - **Styles This Customer Returned or Claimed On.** Each style with its category and what its own returns say about
-  it over every buyer; the style name opens its page under Products / SKU. These are the products behind the
-  expectation.
+  it over every buyer; the style name opens its page under Products / SKU. These are the styles the customer sent
+  back, not the whole basket: the page does not break the expected figure down by product.
 - **Return behaviour and Orders.** Every return request line with its reason **code**, day in the return window,
   whether the item was received and the refund, then the orders the lines came from. No free text from the
   customer is shown anywhere.
