@@ -1,0 +1,29 @@
+/* Analytics: offline model validation on the benchmark (pages/Evaluation.tsx). */
+.analytics .tile .meter { margin: 2px 0; }
+.analytics .panel .tiles { margin: 4px 0 12px; }
+.analytics .panel .tile { background: var(--soft); border-color: transparent; }
+.analytics .panel .tile .meter { background: var(--surface); }
+.analytics .pair > span:first-child { min-width: 0; }
+.analytics .pair strong { font-weight: 600; }
+.analytics .pair small { display: block; color: var(--muted); font-weight: 400; }
+.analytics .pair .num { text-align: right; white-space: nowrap; }
+.analytics .pair .num .muted { margin-left: 4px; }
+.analytics td .meter.inline { margin-right: 8px; }
+.analytics .an-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 12px; }
+.analytics .an-line { display: inline-block; width: 2px; height: 14px; background: var(--ink); margin: 0 8px 0 4px; vertical-align: -3px; }
+/* a target range over a bar: two edges and a light wash between them */
+.analytics .an-band { position: absolute; top: -3px; bottom: -3px; border: solid var(--ink); border-width: 0 2px; background: rgba(28, 37, 51, 0.14); }
+.analytics .an-metrics { gap: 12px; margin-bottom: 4px; }
+.analytics .an-metrics > .signal { padding: 0 0 10px; }
+.analytics .an-truth { margin: 12px 0; }
+.analytics .grid > .panel > h3 { margin-top: 20px; }
+
+@media (max-width: 640px) {
+  .analytics .pair { flex-wrap: wrap; }
+  .analytics .pair .num { white-space: normal; text-align: left; }
+}
+
+/* row names keep whole words: a wide table scrolls sideways instead of breaking a name a few letters per line */
+/* long column names wrap, so the six-column half of the ranking table fits at 1366 */
+.analytics thead th { white-space: normal; vertical-align: bottom; }
+.analytics tbody th[scope="row"] { overflow-wrap: normal; min-width: 170px; }

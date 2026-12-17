@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, api, type AdminUser, type AuthEvent, type AuthEventKind, type Role } from "../api";
 import { useSession } from "../App";
-import { Badge, ErrorBox, LoadState, PageTitle, Panel, ist, label, useLoad, type Loaded } from "../components/ui";
+import { Badge, ErrorBox, Info, LoadState, Meter, PageTitle, Panel, Tile, ist, label, number, plural, useLoad, type Loaded } from "../components/ui";
 import { PASSWORD_MIN_LENGTH } from "./Account";
+import "../styles/people.css";
 
 type Action = "disable" | "enable" | "end-sessions";
 
@@ -37,7 +38,7 @@ export function eventDetail(event: Pick<AuthEvent, "kind" | "detail">): string {
       break;
     case "password_reset":
     case "password_changed":
-      parts.push(by, typeof d.sessions_ended === "number" && d.sessions_ended > 0 ? `${d.sessions_ended} session${d.sessions_ended === 1 ? "" : "s"} ended` : "");
+      parts.push(by, typeof d.sessions_ended === "number" && d.sessions_ended > 0 ? `${plural(d.sessions_ended, "session")} ended` : "");
       break;
     case "refused":
       parts.push(String(d.status ?? ""), d.reason ? label(String(d.reason)) : d.permission ? `needs ${d.permission}` : "", String(d.path ?? ""), d.locked_minutes ? `account locked for ${d.locked_minutes} minutes` : "");
@@ -45,7 +46,7 @@ export function eventDetail(event: Pick<AuthEvent, "kind" | "detail">): string {
     case "user_disabled":
     case "user_enabled":
     case "sessions_ended":
-      parts.push(by, typeof d.sessions_ended === "number" ? `${d.sessions_ended} session${d.sessions_ended === 1 ? "" : "s"} ended` : "", reason);
+      parts.push(by, typeof d.sessions_ended === "number" ? `${plural(d.sessions_ended, "session")} ended` : "", reason);
       break;
     case "session_ended":
       parts.push(d.reason ? label(String(d.reason)) : "");
@@ -62,14 +63,22 @@ export function eventDetail(event: Pick<AuthEvent, "kind" | "detail">): string {
   return parts.filter(Boolean).join(" / ");
 }
 
-function Roles({ user }: { user: AdminUser }) {
+/** Where most roles on the page come from: said once, in the column's help, and not under every role. */
+export function usualSource(users: AdminUser[]): string | null {
+  const counts = new Map<string, number>();
+  for (const user of users) for (const r of user.roles) counts.set(r.source, (counts.get(r.source) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+const sourceName = (source: string) => SOURCE[source] ?? source;
+
+function Roles({ user, usual }: { user: AdminUser; usual: string | null }) {
   if (!user.roles.length) return <span className="muted">none</span>;
   return (
     <>
       {user.roles.map((r) => (
         <span key={r.role} className="role">
-          <Badge text={r.role} tone={r.role === "admin" ? "amber" : "plain"} />
-          <small>{SOURCE[r.source] ?? r.source}</small>
+          <Badge text={r.role} />
+          {r.source !== usual && <small>{sourceName(r.source)}</small>}
         </span>
       ))}
     </>
@@ -79,10 +88,13 @@ function Roles({ user }: { user: AdminUser }) {
 function RolePicks({ value, onChange }: { value: Role[]; onChange: (roles: Role[]) => void }) {
   return (
     <fieldset>
-      <legend>Roles</legend>
+      <legend>
+        Roles
+        <Info text={ROLES.map((role) => `${role[0].toUpperCase() + role.slice(1)}: ${ROLE_HELP[role]}.`).join(" ")} />
+      </legend>
       <div className="role-picks">
         {ROLES.map((role) => (
-          <label key={role} title={ROLE_HELP[role]}>
+          <label key={role}>
             <input type="checkbox" checked={value.includes(role)} onChange={(event) => onChange(event.target.checked ? [...value, role] : value.filter((r) => r !== role))} />
             {role}
           </label>
@@ -136,12 +148,12 @@ function AccountForm({ edit, selfId, onDone, onCancel }: { edit: AccountEdit; se
       </p>
       {edit.kind === "add" && (
         <>
-          <label title="What they type to sign in: letters, digits, dot, dash, underscore.">
-            User name
+          <label>
+            User name <span className="muted">(what they type to sign in: letters, digits, dot, dash, underscore)</span>
             <input value={username} maxLength={50} autoCapitalize="none" spellCheck={false} autoComplete="off" required onChange={(event) => setUsername(event.target.value)} />
           </label>
-          <label title="Shown on notes and decisions; the user name when empty.">
-            Display name (optional)
+          <label>
+            Display name <span className="muted">(optional; shown on notes and decisions, the user name when empty)</span>
             <input value={displayName} maxLength={100} autoComplete="off" onChange={(event) => setDisplayName(event.target.value)} />
           </label>
         </>
@@ -149,8 +161,8 @@ function AccountForm({ edit, selfId, onDone, onCancel }: { edit: AccountEdit; se
       {edit.kind !== "password" && <RolePicks value={roles} onChange={setRoles} />}
       {edit.kind === "roles" && edit.user.user_id === selfId && <p className="small muted">You cannot take the admin role from your own account.</p>}
       {needsPassword && (
-        <label title="You pass it on to the person; it is not shown again.">
-          {edit.kind === "add" ? "First password" : "New password"} (at least {PASSWORD_MIN_LENGTH} characters)
+        <label>
+          {edit.kind === "add" ? "First password" : "New password"} <span className="muted">(at least {PASSWORD_MIN_LENGTH} characters; you pass it on to the person, and it is not shown again)</span>
           <input type={shown ? "text" : "password"} value={password} maxLength={200} autoComplete="new-password" spellCheck={false} required onChange={(event) => setPassword(event.target.value)} />
         </label>
       )}
@@ -176,6 +188,7 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
   const { me } = useSession();
   const accounts = me.auth_mode === "password";
   const [edit, setEdit] = useState<AccountEdit | null>(null);
+  const [managing, setManaging] = useState<string | null>(null); // the person whose actions are offered under the table
   const [pending, setPending] = useState<{ user: AdminUser; action: Action } | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -198,12 +211,36 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
     }
   };
   const ask = (user: AdminUser, action: Action) => {
+    setManaging(null);
     setEdit(null);
     setPending({ user, action });
     setReason("");
     setMessage(null);
     setError(null);
   };
+  const editing = (next: AccountEdit) => {
+    setManaging(null);
+    setPending(null);
+    setMessage(null);
+    setEdit(next);
+  };
+  /** What an admin may do to a person, in one place: the row offers "Manage" when there is anything, and the choices open
+   *  the same forms as before. Nobody disables themselves or ends their own sessions here. */
+  const actionsFor = (user: AdminUser): { name: string; run: () => void }[] => {
+    const self = user.user_id === me.user_id;
+    const list: { name: string; run: () => void }[] = [];
+    if (user.status !== "active") list.push({ name: "Enable", run: () => ask(user, "enable") });
+    else if (!self) list.push({ name: "Disable", run: () => ask(user, "disable") });
+    if (user.open_sessions > 0 && !self) list.push({ name: "End sessions", run: () => ask(user, "end-sessions") });
+    if (accounts && user.sign_in === "password") {
+      list.push({ name: "Roles", run: () => editing({ kind: "roles", user }) });
+      if (!self) list.push({ name: "New password", run: () => editing({ kind: "password", user }) });
+    }
+    return list;
+  };
+  const all = users.data?.items ?? [];
+  const usual = usualSource(all);
+  const managed = all.find((user) => user.user_id === managing) ?? null;
   return (
     <Panel
       title="People"
@@ -214,23 +251,21 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
             ? "Roles come from Keycloak groups (arai-viewers, arai-reviewers, arai-approvers, arai-admins) and are read at each sign-in. Change them in Keycloak; to apply a change before the person's session ends, end their sessions here. Roles are not edited in ARAI."
             : "Roles come from the development login's list (AUTH_DEV_USERS) and are read at each sign-in. On a shared deployment they come from Keycloak groups. Roles are not edited in ARAI."
       }
+      aside={
+        accounts ? (
+          <div className="actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => editing({ kind: "add" })}
+            >
+              Add a person
+            </button>
+          </div>
+        ) : undefined
+      }
     >
-      {accounts && (
-        <p className="actions">
-          <button
-            type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => {
-              setPending(null);
-              setMessage(null);
-              setEdit({ kind: "add" });
-            }}
-          >
-            Add a person
-          </button>
-        </p>
-      )}
       {message && (
         <p role="status" className="small">
           {message}
@@ -239,17 +274,23 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
       <LoadState state={users} empty={users.data?.items.length === 0} />
       {!!users.data?.items.length && (
         <div className="tablewrap">
-          <table>
+          <table className="people">
             <thead>
               <tr>
-                <th>Person</th>
-                <th>Sign-in</th>
-                <th>Roles</th>
-                <th>Status</th>
-                <th>Last sign-in</th>
-                <th>Last activity</th>
-                <th>Open sessions</th>
-                <th>Actions</th>
+                <th scope="col">Person</th>
+                <th scope="col">Sign-in</th>
+                <th scope="col">
+                  Roles
+                  {usual && <Info text={`Where a role comes from: ${sourceName(usual)}, unless another source is written under the role.`} />}
+                </th>
+                <th scope="col">
+                  Status
+                  <Info text="Locked: too many wrong passwords, so sign-in is refused for a few minutes; a new password lifts it. Must choose a password: the password was set by an admin, and the person replaces it at the next sign-in." />
+                </th>
+                <th scope="col">Last sign-in</th>
+                <th scope="col">Last activity</th>
+                <th scope="col">Open sessions</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -260,64 +301,36 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
                     <td>
                       <strong>{user.display_name}</strong>
                       {self && <span className="muted"> (you)</span>}
-                      <small>{user.email ?? "no e-mail"}</small>
+                      <small>{user.email ?? "no email"}</small>
                     </td>
                     <td>{SIGN_IN[user.sign_in]}</td>
                     <td>
-                      <Roles user={user} />
+                      <Roles user={user} usual={usual} />
                     </td>
                     <td>
-                      <Badge text={user.status} tone={user.status === "active" ? "green" : "gray"} />
-                      {user.locked && <Badge text="locked" tone="amber" title="Too many wrong passwords; sign-in is refused for a few minutes. A new password lifts it." />}
-                      {user.must_change_password && <small>must choose a password</small>}
+                      <Badge text={user.status} tone={user.status === "active" ? "plain" : "gray"} />
+                      {user.locked && <Badge text="locked" tone="gray" />}
+                      {user.must_change_password && <Badge text="must choose a password" tone="gray" />}
                     </td>
                     <td>{ist(user.last_sign_in_at)}</td>
                     <td>{ist(user.last_seen_at)}</td>
-                    <td>{user.open_sessions}</td>
+                    <td className="num">{user.open_sessions}</td>
                     <td className="row-actions">
-                      {user.status === "active" ? (
-                        !self && (
-                          <button type="button" disabled={busy} onClick={() => ask(user, "disable")}>
-                            Disable
-                          </button>
-                        )
-                      ) : (
-                        <button type="button" disabled={busy} onClick={() => ask(user, "enable")}>
-                          Enable
+                      {actionsFor(user).length > 0 && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-expanded={managing === user.user_id}
+                          aria-label={`Manage ${user.display_name}`}
+                          onClick={() => {
+                            setEdit(null);
+                            setPending(null);
+                            setMessage(null);
+                            setManaging(managing === user.user_id ? null : user.user_id);
+                          }}
+                        >
+                          Manage
                         </button>
-                      )}
-                      {user.open_sessions > 0 && !self && (
-                        <button type="button" disabled={busy} onClick={() => ask(user, "end-sessions")}>
-                          End sessions
-                        </button>
-                      )}
-                      {accounts && user.sign_in === "password" && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              setPending(null);
-                              setMessage(null);
-                              setEdit({ kind: "roles", user });
-                            }}
-                          >
-                            Roles
-                          </button>
-                          {!self && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => {
-                                setPending(null);
-                                setMessage(null);
-                                setEdit({ kind: "password", user });
-                              }}
-                            >
-                              New password
-                            </button>
-                          )}
-                        </>
                       )}
                     </td>
                   </tr>
@@ -325,6 +338,23 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
               })}
             </tbody>
           </table>
+        </div>
+      )}
+      {managed && (
+        <div className="confirm manage" role="group" aria-label={`Manage ${managed.display_name}`}>
+          <p>
+            <strong>Manage {managed.display_name}</strong>
+          </p>
+          <div className="actions">
+            {actionsFor(managed).map((action) => (
+              <button key={action.name} type="button" disabled={busy} onClick={action.run}>
+                {action.name}
+              </button>
+            ))}
+            <button type="button" className="quiet" onClick={() => setManaging(null)}>
+              Close
+            </button>
+          </div>
         </div>
       )}
       {edit && (
@@ -374,20 +404,27 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
   );
 }
 
+const LOG_STEP = 15; // entries shown at first and added by each "Load older entries"
+const QUIET: AuthEventKind[] = ["sign_out", "session_ended"]; // an ending, drawn lighter than a beginning or a change
+
 function SignInLog({ people, version }: { people: AdminUser[]; version: number }) {
   const [kind, setKind] = useState("");
   const [userId, setUserId] = useState("");
   const [more, setMore] = useState<{ items: AuthEvent[]; cursor: string | null } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [visible, setVisible] = useState(LOG_STEP);
   const filters = { kind: kind || undefined, user_id: userId || undefined };
   const first = useLoad(() => {
     setMore(null);
+    setVisible(LOG_STEP);
     return api.authEvents(filters);
   }, [kind, userId, version]);
   const items = [...(first.data?.items ?? []), ...(more?.items ?? [])];
   const cursor = more ? more.cursor : first.data?.next_cursor ?? null;
+  /** Fifteen more: from the entries already here, and from the server once those are all shown. */
   const loadMore = async () => {
-    if (!cursor) return;
+    setVisible((count) => count + LOG_STEP);
+    if (visible + LOG_STEP <= items.length || !cursor) return;
     setLoadingMore(true);
     try {
       const page = await api.authEvents(filters, cursor);
@@ -424,36 +461,30 @@ function SignInLog({ people, version }: { people: AdminUser[]; version: number }
             ))}
           </select>
         </label>
+        <button type="button" className="chip" aria-pressed={kind === "refused"} onClick={() => setKind(kind === "refused" ? "" : "refused")}>
+          Refused only
+        </button>
       </div>
       <LoadState state={first} empty={!first.loading && !first.error && items.length === 0} />
       {items.length > 0 && (
-        <div className="tablewrap">
-          <table>
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>What</th>
-                <th>Person</th>
-                <th>Detail</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((event) => (
-                <tr key={event.event_id}>
-                  <td>{ist(event.at)}</td>
-                  <td>{label(event.kind)}</td>
-                  <td>{event.display_name ?? <span className="muted">unknown</span>}</td>
-                  <td>
-                    {eventDetail(event)}
-                    {event.request_id && <small>request {event.request_id}</small>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ol className="timeline signin-log" aria-label="Sign-in log, newest first">
+          {items.slice(0, visible).map((event) => {
+            const detail = eventDetail(event);
+            return (
+              <li key={event.event_id} className={"event" + (event.kind === "refused" ? " refused" : QUIET.includes(event.kind) ? " quiet" : "")}>
+                <div className="event-head">
+                  <strong>{event.display_name ?? <span className="muted">unknown</span>}</strong>
+                  <Badge text={event.kind} tone={event.kind === "refused" ? "amber" : "plain"} />
+                  <span className="small nowrap">{ist(event.at)}</span>
+                </div>
+                {detail && <div className="event-detail">{detail}</div>}
+                {event.request_id && <small>request {event.request_id}</small>}
+              </li>
+            );
+          })}
+        </ol>
       )}
-      {cursor && (
+      {(cursor || items.length > visible) && (
         <p>
           <button type="button" disabled={loadingMore} onClick={() => void loadMore()}>
             {loadingMore ? "Loading..." : "Load older entries"}
@@ -461,6 +492,22 @@ function SignInLog({ people, version }: { people: AdminUser[]; version: number }
         </p>
       )}
     </Panel>
+  );
+}
+
+/** How many people hold each role, of everyone listed; a person with two roles counts under both. */
+function RoleTiles({ users }: { users: AdminUser[] | null }) {
+  if (!users?.length) return null;
+  const holding = (role: Role) => users.filter((user) => user.roles.some((r) => r.role === role)).length;
+  return (
+    <section className="tiles" aria-label="People by role">
+      {ROLES.map((role) => (
+        <Tile key={role} name={role[0].toUpperCase() + role.slice(1)} value={`${number(holding(role))} of ${number(users.length)}`} note={ROLE_HELP[role]}>
+          <Meter value={holding(role) / users.length} />
+        </Tile>
+      ))}
+      <Tile name="Open sessions" value={number(users.reduce((sum, user) => sum + user.open_sessions, 0))} note={`${number(users.filter((user) => user.status === "disabled").length)} disabled / ${number(users.filter((user) => user.locked).length)} locked`} />
+    </section>
   );
 }
 
@@ -477,13 +524,12 @@ export function PeopleAndAccess() {
     );
   }
   return (
-    <>
+    <div className="people-page">
       <PageTitle
         title="People & access"
         help="Everyone who has signed in or has an account, their roles and where each comes from, and the append-only sign-in log. An admin can disable a person or end their sessions; nobody reviews from here."
-      >
-        Accounts, roles and the sign-in log.
-      </PageTitle>
+      />
+      <RoleTiles users={people.data?.items ?? null} />
       <People
         users={people}
         onChanged={() => {
@@ -492,6 +538,6 @@ export function PeopleAndAccess() {
         }}
       />
       <SignInLog people={people.data?.items ?? []} version={version} />
-    </>
+    </div>
   );
 }

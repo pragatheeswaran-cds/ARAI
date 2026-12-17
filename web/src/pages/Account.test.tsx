@@ -19,12 +19,25 @@ describe("sign in with a password (AM-81)", () => {
     const signedIn = vi.fn();
     render(<PasswordSignIn onSignedIn={signedIn} />);
     const button = screen.getByRole("button", { name: "Sign in" });
-    expect(button).toBeDisabled();
+    expect(button).toBeEnabled(); // never disabled for empty fields: a password manager fills them without typing
     await userEvent.type(screen.getByLabelText("User name"), " asha ");
     await userEvent.type(screen.getByLabelText("Password"), "a long passphrase 42");
     await userEvent.click(button);
     expect(login).toHaveBeenCalledWith("asha", "a long passphrase 42");
     await waitFor(() => expect(signedIn).toHaveBeenCalledWith(me()));
+  });
+  it("says what is missing when a field is empty, without asking the server", async () => {
+    const login = vi.spyOn(api, "passwordLogin").mockResolvedValue(me());
+    render(<PasswordSignIn onSignedIn={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter your user name and your password.");
+    await userEvent.type(screen.getByLabelText("User name"), "asha");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter your user name and your password.");
+    expect(login).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Password"), "a long passphrase 42");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(login).toHaveBeenCalledWith("asha", "a long passphrase 42");
   });
   it("keeps the password out of the page: a password field, cleared after a refusal", async () => {
     vi.spyOn(api, "passwordLogin").mockRejectedValue(refusal(401, "invalid_credentials"));

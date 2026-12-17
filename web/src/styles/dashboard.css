@@ -1,0 +1,29 @@
+/* Dashboard (pages/Overview.tsx). Shared building blocks are in styles.css; only what this page adds is here. */
+
+/* the period the whole-dataset figures cover, said once above their tiles */
+.dash-period { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+
+/* refunds by review stage: thicker bars, so four rows of very different size still read as one picture */
+.dash-caveat { margin: 0 0 12px; font-size: 12.5px; font-weight: 600; }
+.dash-funnel .meter { height: 18px; border-radius: 5px; }
+.dash-funnel .pair, .dash-compare .pair, .dash-trend .pair { flex-wrap: wrap; }
+
+/* review outcomes: four figures in two columns over the split that draws them, then the comparisons */
+.panel .stats.dash-outcomes { grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 8px; }
+.dash-versus { margin: 12px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+
+/* returns over time: the two totals beside the two flagged shares */
+.dash-trend { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: center; margin-bottom: 4px; }
+.dash-trend .stats { margin: 0; border-radius: 8px; }
+
+/* a name in a meter row that opens the list it counts */
+.panel .pair a { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.panel .pair a:hover { text-decoration-thickness: 2px; }
+.panel .pair .num { text-align: right; }
+
+.dash-compare { margin-bottom: 8px; }
+.dash-more { margin: 12px 0 0; }
+
+@media (max-width: 1000px) {
+  .dash-trend { grid-template-columns: 1fr; }
+}

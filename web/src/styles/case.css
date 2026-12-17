@@ -1,0 +1,139 @@
+/* Investigation details (pages/CustomerCase.tsx and pages/case/). Colour keeps its meaning: ink is a neutral amount,
+   blue the customer's own value or an action, orange what is flagged. Every bar here has its number beside it. */
+
+/* head: progress and its caption at the left, the actions after them; one position for every kind of case */
+.case-bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 16px; margin: -4px 0 14px; }
+.case-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.case-progress { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.case-progress small { font-size: 12px; }
+.case-outside { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 4px; min-height: 36px; font-size: 13px; }
+.case-recorded { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.case-start { align-items: start; }
+.case-plain { margin-bottom: 0; }
+.case-headline { margin: 0 0 10px; }
+.case-after { margin-top: 14px; }
+p.case-after { margin-bottom: 0; }
+.case-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* the customer strip */
+.case-strip .tile { cursor: pointer; }
+.case-strip .tile-value .unit { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+.case-strip .tile-value .badge { vertical-align: middle; font-weight: 400; }
+.case-dots { display: flex; flex-wrap: wrap; gap: 5px; min-height: 13px; }
+.case-dots .dot.on, .dot.case-in-key { background: var(--flag); border-color: var(--flag); }
+
+/* what drives the score: bars either side of a centre line */
+.case-diverge { display: block; position: relative; height: 12px; border-radius: 6px; background: var(--soft); }
+.case-diverge-bar { position: absolute; top: 0; bottom: 0; background: var(--ink); border-radius: 0 6px 6px 0; min-width: 2px; }
+.case-diverge-bar.favour { background: var(--muted); border-radius: 6px 0 0 6px; }
+.case-diverge-centre { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
+.case-diverge + small { display: block; margin-top: 5px; }
+.case-diverge-axis { margin: 12px 0 0; }
+.case-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+/* returned SKUs */
+.case-skus { margin: 14px 0 0; gap: 20px; }
+.case-skus h3 { margin-top: 0; }
+.case-skulist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.case-skulist li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.case-skulist li > :last-child { margin-left: auto; }
+
+/* memo */
+.case-memo { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 20px; }
+.case-memo > .wide { grid-column: 1 / -1; }
+.case-memo h3 { margin-top: 8px; }
+.case-memo li small { display: block; color: var(--muted); }
+
+/* returned against expected */
+.case-ratio { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.case-band .band-mark { background: var(--accent); }
+.case-band .band-expected { background: var(--ink); }
+
+/* orders and returns by month */
+.case-months { list-style: none; margin: 0; padding: 0; display: flex; gap: 10px; align-items: flex-end; }
+.case-months li { flex: 1 0 44px; display: flex; flex-direction: column; align-items: center; gap: 4px; white-space: nowrap; }
+.case-months-bars { display: flex; gap: 3px; align-items: flex-end; height: 132px; }
+.case-months-bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; width: 16px; }
+.case-months-bar b { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.case-months-bar i { display: block; width: 100%; min-height: 2px; background: var(--muted); border-radius: 3px 3px 0 0; }
+.case-months-bar.returned b { color: var(--accent-ink); }
+.case-months-bar.returned i { background: var(--accent); }
+
+/* when in the return window */
+.case-window { display: flex; gap: 3px; }
+.case-cell { flex: 1 1 0; min-width: 0; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 4px; background: var(--soft); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+.case-cell.l1 { background: var(--calm); }
+.case-cell.l2 { background: #5f79b0; color: #fff; }
+.case-cell.l3 { background: var(--ink); color: #fff; }
+.case-cell.late { box-shadow: 0 5px 0 -2px var(--ink); }
+.case-cell.after { margin-left: 8px; outline: 1px dashed var(--control); }
+.case-window-axis { margin: 10px 0 0; }
+.case-categories { margin-bottom: 14px; }
+
+/* linked accounts: the group as a graph */
+.case-graph { position: relative; margin: 0 auto; }
+.case-graph svg { position: absolute; inset: 0; }
+.case-node {
+  position: absolute; width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--ink); background: var(--surface); color: var(--ink); font: 600 11px var(--mono); text-decoration: none;
+}
+.case-node.in { background: var(--flag); border-color: var(--flag); color: #fff; }
+.case-node.me { outline: 3px solid var(--accent); outline-offset: 3px; }
+a.case-node:hover { border-color: var(--accent); }
+a.case-node:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.case-graph-key { gap: 6px 16px; margin-top: 10px; }
+.case-me-key { outline: 2px solid var(--accent); outline-offset: 2px; margin-right: 3px; }
+.case-edge-key { display: inline-block; width: 22px; height: 5px; border-radius: 2px; background: var(--flag); vertical-align: middle; margin-right: 4px; }
+
+/* history: a compact tile per dataset */
+.case-history { list-style: none; padding: 0; margin: 0; grid-template-columns: repeat(auto-fill, minmax(190px, 240px)); }
+.case-history .tile { padding: 10px 12px; gap: 5px; }
+.case-history .tile.current { background: var(--accent-soft); border-color: var(--calm); }
+.case-history .tile-value { font-size: 18px; }
+.case-history .chip { margin: 0; vertical-align: middle; font-weight: 400; }
+.case-history .chip.flag { font-weight: 600; }
+
+/* return lines: one line per row, the table scrolls sideways inside .tablewrap */
+.case-lines td.nowrap small { white-space: nowrap; }
+.case-new { margin: 0 0 0 6px; background: var(--accent-soft); color: var(--accent-ink); }
+.case-linefacts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 10px; }
+
+/* the decision panel: beside the evidence, which stays readable and scrollable */
+.case-sidepanel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: min(400px, 100%); overflow: auto; background: var(--surface);
+  border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(12, 18, 30, 0.18); padding: 18px 20px;
+}
+.case-sidepanel .panel-head h2 { margin: 0; font-size: 16px; }
+.case-decision { display: flex; flex-direction: column; gap: 12px; }
+.case-decision textarea { width: 100%; }
+.case-reasons { gap: 6px; }
+.case-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.case-actions.equal > button { flex: 1 1 140px; border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.case-noteonly { border-top: 1px solid var(--line); padding-top: 12px; }
+.case-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.case-field > span { display: inline-flex; align-items: center; }
+@media (min-width: 1100px) {
+  .case-page.deciding { padding-right: 400px; }
+  .case-page.deciding .grid, .case-page.deciding .grid.even { grid-template-columns: 1fr; }
+}
+
+/* notes: one line of time */
+.case-notes { list-style: none; margin: 0 0 6px; padding: 0; }
+.case-notes li { display: flex; gap: 12px; }
+.case-notes li > div { flex: 1; min-width: 0; padding-bottom: 16px; }
+.case-notes p { margin: 6px 0 4px; overflow-wrap: anywhere; }
+.case-rail { display: flex; flex-direction: column; align-items: center; padding-top: 5px; }
+.case-rail i { flex: 1; width: 2px; background: var(--line); margin-top: 4px; }
+.case-notes li:last-child .case-rail i { display: none; }
+.case-noteform { border-top: 1px solid var(--line); padding-top: 14px; }
+.case-noteform .filters { margin-bottom: 0; }
+
+@media (max-width: 640px) {
+  .case-skulist li > :last-child { margin-left: 0; }
+  /* a sheet across the bottom of the phone, the case still scrolling above it */
+  .case-sidepanel { top: auto; left: 0; width: 100%; max-height: 80vh; border-left: 0; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 32px rgba(12, 18, 30, 0.22); }
+  .case-page.deciding { padding-bottom: 60vh; }
+}
+@media print {
+  .case-noteform, .case-sidepanel, .case-bar-actions { display: none; }
+}

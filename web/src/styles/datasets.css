@@ -1,0 +1,82 @@
+/* Datasets: upload (drop zone, file checklist), scoring readiness, runs. Imported by src/pages/Datasets.tsx. */
+.flow-steps { margin: 0 0 16px; }
+/* the steps are links to their panels, and the lit one follows what exists (pages/Datasets.tsx, flowStage) */
+.flow-steps a { padding: 5px 12px; border-radius: 999px; font-size: 12px; border: 1px solid var(--control); color: var(--muted); text-decoration: none; }
+.flow-steps a:hover { border-color: var(--accent); color: var(--accent-ink); }
+.flow-steps a.done { background: var(--ink); color: #fff; border-color: var(--ink); }
+.flow-steps a.now { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+.datasets-page > div[tabindex="-1"]:focus { outline: none; }
+.datasets-page > div[id] { scroll-margin-top: 12px; }
+
+/* what each file must contain: closed until asked for */
+.contract { margin: 0 0 14px; font-size: 12.5px; }
+.contract summary { cursor: pointer; color: var(--accent-ink); font-weight: 600; width: max-content; max-width: 100%; }
+.contract dl { margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px 24px; }
+.contract dt { font-weight: 600; }
+.contract dt .muted { font-weight: 400; }
+.contract dd { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* 1 Upload */
+.dropzone {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 22px 16px; margin-bottom: 14px;
+  border: 2px dashed var(--control); border-radius: 10px; background: var(--soft);
+}
+.dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
+.dropzone.off { opacity: 0.8; }
+.dropzone strong { font-size: 14px; }
+.dropzone small { color: var(--muted); max-width: 60ch; }
+/* the picker is a real file input inside its label: out of sight, still focusable, and the label shows the focus */
+.dropzone label.pick { position: relative; cursor: pointer; font-size: 14px; color: var(--ink); }
+.dropzone label.pick input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.dropzone label.pick:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.dropzone.off label.pick, .dropzone.off label.pick input { cursor: not-allowed; }
+
+.filelist { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 0 20px; }
+/* one row per file: dot, name, state, Remove; the "reasons below" chip takes a second row under the name, so no row breaks raggedly */
+.filelist li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto; align-items: center; gap: 2px 8px; min-height: 38px; padding: 3px 0; border-bottom: 1px solid var(--row); font-size: 12.5px; min-width: 0; }
+.filelist .file-name { min-width: 0; overflow-wrap: anywhere; }
+.filelist li > .chip { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
+.filelist .file-state { color: var(--muted); white-space: nowrap; }
+.filelist li.present .file-state { color: var(--ok); font-weight: 600; }
+.filelist button { min-height: 28px; padding: 0 9px; font-size: 12px; }
+.filelist .chip { margin: 0; }
+.state-dot { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--control); background: var(--surface); }
+.state-dot.ok { border-color: var(--ok); background: var(--ok); }
+.state-dot.flag { border-color: var(--flag); background: var(--flag); }
+.state-dot.busy { border-color: var(--accent); background: var(--accent-soft); }
+
+.upload-busy { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
+.upload-busy progress { margin: 0; width: 160px; }
+.registered { border: 1px solid #9fcdb8; background: var(--ok-soft); border-radius: 10px; padding: 12px 16px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.registered p { margin: 0; }
+/* the colour only: the shared scroll cue of .tablewrap is its background image and stays */
+.refusal .tablewrap { margin-top: 10px; background-color: var(--surface); border: 1px solid #e6c79f; border-radius: 8px; max-height: 320px; }
+.refusal td small .mono { color: var(--muted); margin-left: 4px; }
+.refusal table { font-size: 12.5px; }
+.refusal thead th { background: var(--surface); }
+
+/* 2 Score: readiness as compact status rows */
+.ready { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; margin: 0 0 14px; padding: 10px 14px; background: var(--soft); border-radius: 8px; }
+.ready-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; min-width: 0; }
+.ready-row .state-dot { margin-top: 3px; }
+.ready-row > span:last-child { min-width: 0; }
+.ready-row strong { display: block; font-weight: 600; }
+.ready-name { color: var(--ink-2); display: flex; align-items: center; }
+.datasets-page form.confirm { margin: 0 0 14px; }
+.datasets-page form.confirm .actions { margin: 0; }
+.datasets-page td.row-actions, .datasets-page td.row-actions button, .datasets-page td.row-actions .button { white-space: nowrap; }
+.run-result .meter.inline { width: 90px; }
+
+/* narrow screens: names and ids keep whole words and the table scrolls sideways, instead of breaking a letter or two per line */
+.refusal td:first-child, .refusal td:nth-child(3) { white-space: nowrap; }
+.refusal td:nth-child(2) { min-width: 280px; overflow-wrap: normal; }
+table[aria-label="Runs"] td, table[aria-label="Registered datasets"] td { overflow-wrap: normal; }
+table[aria-label="Runs"] td:first-child { min-width: 150px; }
+table[aria-label="Runs"] td:nth-child(4) { min-width: 220px; }
+table[aria-label="Runs"] td:first-child strong { white-space: nowrap; }
+/* phone: the longest file name (return_order_line.csv) stays on one line beside its state and its button */
+@media (max-width: 640px) {
+  .filelist li { gap: 2px 6px; }
+  .filelist .file-name { font-size: 11.5px; letter-spacing: -0.2px; }
+  .filelist button { padding: 0 7px; }
+}

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { ApiError } from "../api";
 
 // ---------------------------------------------------------------- formatting
@@ -26,12 +27,36 @@ export function ist(value: string | null | undefined, withTime = true): string {
   return date.toLocaleString("en-GB", options) + (withTime ? " IST" : "");
 }
 
-export const shortId = (id: string, keep = 10) => (id.length > keep + 4 ? id.slice(0, keep) + "..." : id);
+/** A count with its noun in the right number: "1 case", "3 cases". `many` is for a plural that is not the singular plus "s". */
+export function plural(n: number, one: string, many?: string): string {
+  return `${n.toLocaleString("en-IN")} ${n === 1 ? one : many ?? one + "s"}`;
+}
+
+export const shortId =(id: string, keep = 10) => (id.length > keep + 4 ? id.slice(0, keep) + "..." : id);
 
 // ---------------------------------------------------------------- data loading
 export type Loaded<T> = { data: T | null; error: ApiError | null; loading: boolean; reload: () => void };
 
 /** Runs an async loader when its dependencies change. A stale response never overwrites a newer one. */
+/** A text box whose value lives in the address. The box keeps what was typed itself and writes it to the address on
+ *  every change: bound straight to the address, it loses letters, because the address changes a moment after the key.
+ *  A value that arrives from elsewhere (a link, Back, "Clear filters") is taken while the box is not being typed in. */
+export function useTypedParam(value: string, write: (text: string) => void) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(value);
+  useEffect(() => {
+    if (document.activeElement !== ref.current) setText(value);
+  }, [value]);
+  return {
+    ref,
+    value: text,
+    onChange: (event: { target: { value: string } }) => {
+      setText(event.target.value);
+      write(event.target.value);
+    },
+  };
+}
+
 export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]): Loaded<T> {
   const [state, setState] = useState<{ data: T | null; error: ApiError | null; loading: boolean }>({ data: null, error: null, loading: true });
   const [tick, setTick] = useState(0);
@@ -91,16 +116,19 @@ export function useModelDetail(): [boolean, (on: boolean) => void] {
 export function ModelDetailToggle() {
   const [on, set] = useModelDetail();
   return (
-    <label className="detail-toggle" title="Show how the model reached the score: run and bundle identifiers, the score breakdown, the threshold slider and the return-rate rule's rank">
-      <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /> Model detail
-    </label>
+    <span className="detail-wrap">
+      <label className="detail-toggle">
+        <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /> Model detail
+      </label>
+      <Info text="Show how the model reached the score: run and bundle identifiers, the score breakdown, the threshold slider and the return-rate rule's rank" />
+    </span>
   );
 }
 
 // ---------------------------------------------------------------- building blocks
 /** An "i" beside a title, a figure or a row: what would otherwise be a sentence on the page. The text shows on hover,
- *  on keyboard focus and on a tap; it is the button's accessible name, so a screen reader reads it in place. The bubble is
- *  placed against the viewport, so a card that clips its content does not clip it. */
+ *  on keyboard focus and on a tap; with "Help: " before it, it is the button's accessible name, so a screen reader reads
+ *  it in place. The bubble is placed against the viewport, so a card that clips its content does not clip it. */
 export function Info({ text }: { text: string }) {
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -120,7 +148,7 @@ export function Info({ text }: { text: string }) {
         ref={button}
         type="button"
         className="info"
-        aria-label={text}
+        aria-label={"Help: " + text}
         onMouseEnter={show}
         onMouseLeave={hide}
         onFocus={show}
@@ -145,7 +173,7 @@ export function PageTitle({ title, children, crumbs, actions, help }: { title: s
   useEffect(() => {
     document.title = `${title} - ARAI`; // each screen names itself in the tab and in a screen reader's page list
     return () => {
-      document.title = "ARAI - return abuse investigation";
+      document.title = "ARAI - return review";
     };
   }, [title]);
   return (
@@ -282,7 +310,7 @@ export function LoadState({ state, empty, children }: { state: Loaded<unknown>; 
 export function ErrorBox({ error, retry }: { error: ApiError; retry?: () => void }) {
   const meaning: Record<string, string> = {
     run_not_ready: "This run has not finished, so it has no results yet.",
-    run_output_missing: "The results of this run are no longer available. Submit a retry from Datasets and runs.",
+    run_output_missing: "The results of this run are no longer available. Retry it on the Datasets page, under View results.",
     not_found: "This item does not exist in the selected run.",
     network: "The API could not be reached. Check that the service is running.",
   };
@@ -309,6 +337,149 @@ export function ErrorBox({ error, retry }: { error: ApiError; retry?: () => void
           Try again
         </button>
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- revamp (17 Dec 2026): figures drawn, not described
+export type Tone = "ink" | "accent" | "flag" | "ok" | "quiet";
+const toneClass = (tone: Tone) => (tone === "ink" ? "" : " " + tone);
+
+/** A share from 0 to 1 as a bar. `mark` (0 to 1) is a reference line: the expected rate, similar styles, a baseline.
+ *  The bar is decoration: always write the number beside it, so nothing is read from the bar alone. */
+export function Meter({ value, mark, tone = "ink", inline = false, width }: { value: number | null | undefined; mark?: number | null; tone?: Tone; inline?: boolean; width?: number }) {
+  const share = (v: number) => Math.max(0, Math.min(1, v)) * 100;
+  return (
+    <span className={"meter" + (inline ? " inline" : "")} style={width ? { width } : undefined} aria-hidden="true">
+      {value !== null && value !== undefined && <span className={"meter-fill" + toneClass(tone)} style={{ width: `${share(value)}%` }} />}
+      {mark !== null && mark !== undefined && <span className="meter-mark" style={{ left: `${share(mark)}%` }} />}
+    </span>
+  );
+}
+
+/** A labelled meter row: the name and its number above the bar. `markLabel` says what the bar's reference line stands
+ *  for and where it is ("expected 19%"): the bar is hidden from a screen reader, so this is how it hears the reference. */
+export function MeterRow({ name, value, share, mark, tone, help, markLabel }: { name: ReactNode; value: ReactNode; share: number | null | undefined; mark?: number | null; tone?: Tone; help?: string; markLabel?: string }) {
+  return (
+    <div>
+      <div className="pair">
+        <strong>
+          {name}
+          {help && <Info text={help} />}
+        </strong>
+        <span className="num">
+          {value}
+          {markLabel && <span className="sr-only"> ({markLabel})</span>}
+        </span>
+      </div>
+      <Meter value={share} mark={mark} tone={tone} />
+    </div>
+  );
+}
+
+export type Part = { name: string; value: number; color: string };
+/** One bar cut into parts of a whole, with a legend that carries every number. */
+export function Split({ parts, format, label }: { parts: Part[]; format: (value: number) => string; label: string }) {
+  const total = parts.reduce((sum, part) => sum + part.value, 0);
+  return (
+    <div>
+      <div className="split" role="img" aria-label={label}>
+        {total > 0 && parts.map((part) => <span key={part.name} style={{ width: `${(part.value / total) * 100}%`, background: part.color }} />)}
+      </div>
+      <div className="rowline small" style={{ gap: "4px 14px", marginTop: 8 }}>
+        {parts.map((part) => (
+          <span key={part.name}>
+            <i className="swatch" style={{ background: part.color }} />
+            {part.name} <strong className="num">{format(part.value)}</strong>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A headline figure in its own card. With `to` it is a link to where the figure is explained (a react-router path is
+ *  given), with `onClick` a button; otherwise a plain card. A plain card shows `help` behind an "i". A link or a button
+ *  cannot hold another button, so there `help` is read out with the tile: after `label` in its accessible name, or as
+ *  hidden text after what the tile shows when no `label` is given. */
+export function Tile({ name, value, note, help, children, onClick, pressed, label, to }: { name: string; value: ReactNode; note?: ReactNode; help?: string; children?: ReactNode; onClick?: () => void; pressed?: boolean; label?: string; to?: string }) {
+  const acts = !!onClick || !!to;
+  const spoken = label && help ? label + (/[.!?]$/.test(label) ? " " : ". ") + help : label;
+  const body = (
+    <>
+      <span className="tile-name">
+        {name}
+        {help && !acts && <Info text={help} />}
+      </span>
+      <span className="tile-value">{value}</span>
+      {children}
+      {note && <span className="tile-note">{note}</span>}
+      {help && acts && !label && <span className="sr-only">{help}</span>}
+    </>
+  );
+  if (to) {
+    return (
+      <Link className="tile" to={to} aria-label={spoken}>
+        {body}
+      </Link>
+    );
+  }
+  return onClick ? (
+    <button type="button" className="tile" onClick={onClick} aria-pressed={pressed} aria-label={spoken}>
+      {body}
+    </button>
+  ) : (
+    <div className="tile">{body}</div>
+  );
+}
+
+/** Where something stands in a fixed sequence (the states of a case). `label` says it in words. `tone` colours the
+ *  current step by what it means: "ok" for closed, "flag" for escalated; without it the step is the action blue. */
+export function Steps({ steps, current, label, tone }: { steps: string[]; current: number; label: string; tone?: "ok" | "flag" }) {
+  return (
+    <div className={"steps" + (tone === "ok" ? " closed" : tone === "flag" ? " escalated" : "")} role="img" aria-label={label}>
+      {steps.map((step, index) => (
+        <span key={step} className={index === current ? "now" : index < current ? "done" : undefined}>
+          {step}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export type TabItem<T extends string> = { id: T; label: string; count?: number | string | null };
+/** Tabs across a page or a panel. The page keeps which one is chosen (usually in the address). Only the chosen tab is a
+ *  Tab stop; Left, Right, Home and End move between tabs and choose the one that gets focus. `controls` is the id of the
+ *  element the tabs switch (give it role="tabpanel"). */
+export function TabBar<T extends string>({ tabs, current, onChange, label, controls }: { tabs: TabItem<T>[]; current: T; onChange: (id: T) => void; label: string; controls?: string }) {
+  const list = useRef<HTMLDivElement>(null);
+  const known = tabs.some((tab) => tab.id === current); // an unknown choice must not leave the tabs out of the Tab order
+  const keys = (event: ReactKeyboardEvent) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
+    if (!tabs.length) return;
+    const here = Math.max(0, tabs.findIndex((tab) => tab.id === current));
+    const to = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (here + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+    event.preventDefault();
+    onChange(tabs[to].id);
+    list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
+  };
+  return (
+    <div className="tabs" role="tablist" aria-label={label} ref={list} onKeyDown={keys}>
+      {tabs.map((tab, index) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={tab.id === current}
+          aria-controls={controls}
+          tabIndex={tab.id === current || (!known && index === 0) ? 0 : -1}
+          className={tab.id === current ? "active" : undefined}
+          onClick={() => onChange(tab.id)}
+        >
+          {tab.label}
+          {tab.count !== null && tab.count !== undefined && <span className="tab-count">{tab.count}</span>}
+        </button>
+      ))}
     </div>
   );
 }

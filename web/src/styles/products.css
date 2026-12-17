@@ -1,0 +1,27 @@
+/* Products / SKU: the list of styles and one style's page (pages/Styles.tsx). */
+.products .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.products .tile[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.products .filters { align-items: center; }
+.products .filters > .rowline { flex: 1 1 320px; }
+.products .style-search { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
+.products .style-search input { width: 210px; max-width: 100%; }
+.products .priority { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.products p.more { margin: 10px 0 0; }
+.products table[aria-label="Units by order month"] { margin-top: 12px; }
+.products table[aria-label="Units by order month"] th[scope="row"] { white-space: nowrap; font-weight: 600; }
+.products .wide > .panel { margin-bottom: 0; height: 100%; }
+.products .grid .grid { margin-bottom: 0; }
+.products .pair strong { font-weight: 600; min-width: 0; }
+.products .pair .num { text-align: right; color: var(--ink-2); }
+.products .pair .chip { font-weight: 400; margin: 0 0 0 4px; }
+.products td .meter.inline { margin-right: 8px; }
+.products td .chip.flag { display: block; width: max-content; margin: 4px 0 0; }
+.products .who { align-items: start; margin-bottom: 12px; }
+.products .who .signal { border-bottom: 0; padding: 0; }
+.products .pair-sides .rowline { gap: 6px 10px; }
+.products .stack > .signal, .products .stack > div > .signal:last-child { border-bottom: 0; }
+
+@media (max-width: 640px) {
+  .products .tiles { grid-template-columns: 1fr; }
+  .products .pair { flex-wrap: wrap; }
+}

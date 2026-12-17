@@ -1,1095 +1,162 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+// Investigation details: one case. A head (the case, the customer, where the review stands, what can be done), a strip
+// of the customer's headline figures that stays on every tab, and five tabs: Evidence, Linked accounts, History, Notes,
+// Returns. Each figure has one home; a tile of the strip opens the tab that explains it.
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, allPages, api, newKey, type Case, type Community, type Curves, type Disposition, type ReviewKind, type ScoreDistribution, type Signal } from "../api";
+import { allPages, api, type Case, type Customer, type CustomerFilters } from "../api";
 import { useSession, useWorkspace } from "../App";
-import { Chips, GateBadge, SCORE_HELP, StateBadge, TierBadge, workflowNote } from "../components/CustomerTable";
+import { SCORE_HELP, TierBadge, workflowNote } from "../components/CustomerTable";
+import { Badge, Callout, CopyId, Info, LoadState, Meter, PageTitle, Steps, Tile, ist, label, number, percent, plural, rupees, useLoad, useModelDetail } from "../components/ui";
+import { CLEARED_REASON, STATE_LABEL, TIER_LABEL, caseId, caseSummary, clearedHeavyReturner, earlierDecisionNote, hasCase, historyNote, mayHaveCurves, notObserved, rawRate, snapshotDate } from "../derive";
+import { Decision, NoteForm, RECORDED, SidePanel, actionLabel } from "./case/Decision";
+import { Drivers, LinesToCheck, MemoPanel, Patterns, Slider, Wardrobing } from "./case/Evidence";
+import { HistoryTab, NotesTab } from "./case/HistoryNotes";
+import { LinkedTab, kindLabel } from "./case/LinkedTab";
+import { ReturnsTab } from "./case/ReturnsTab";
+import { isReturn, valueOf } from "./case/lines";
+import "../styles/case.css";
 
-import { Badge, Callout, CopyId, ErrorBox, Info, Kpis, LoadState, PageTitle, Panel, Row, ist, label, number, percent, rupees, shortId, useLoad, useModelDetail } from "../components/ui";
-import { CLEARED_REASON, GATE_HELP, GATE_LABEL, GATE_MEANING, OUTCOME_LABEL, STATE_LABEL, TIER_LABEL, VERDICT, caseId, caseSummary, clearedHeavyReturner, earlierDecisionNote, hasCase, historyNote, mayHaveCurves, notObserved, rawRate, snapshotDate } from "../derive";
-
-/** A family counts as carrying the score when a typical customer's values there move it by a point or more. */
-const LEANS_ON = 1;
-const TABS = ["evidence", "returns", "linked accounts", "history", "notes"] as const;
+const TABS = ["evidence", "linked", "history", "notes", "returns"] as const;
 type Tab = (typeof TABS)[number];
-const SHARES = new Set(["share", "share of requested units", "share of claim lines", "share of window", "share of item-return lines"]);
-const PANEL_LABEL = { expected: "Expected vs actual", returns: "Return behaviour", linked: "Linked accounts", wardrobing: "Wardrobing" } as const;
-const MEMO_REASON: Record<string, string> = {
-  no_api_key: "This deployment has no key for the drafting model.",
-  declined: "The drafting model declined this case twice.",
-  not_json: "The draft was not valid JSON twice.",
-  api_unreachable: "The drafting model could not be reached.",
-  error: "Drafting failed.",
-};
+const TAB_LABEL: Record<Tab, string> = { evidence: "Evidence", linked: "Linked accounts", history: "History", notes: "Notes", returns: "Returns" };
+/** Addresses written before the revamp named the tab in words. */
+const TAB_ALIAS: Record<string, Tab> = { "linked accounts": "linked" };
+const tabId = (name: Tab) => `tab-${name}`;
 
-function signalValue(signal: Signal): string {
-  if (signal.value === null) return "not available";
-  if (SHARES.has(signal.unit) || signal.unit === "share") return percent(signal.value);
-  if (signal.unit === "score") return signal.value.toFixed(2);
-  const value = number(signal.value, Number.isInteger(signal.value) ? 0 : 1);
-  return signal.denominator === null ? `${value} ${signal.unit}` : `${value} / ${number(signal.denominator)} ${signal.unit.replace(/^(units )?of /, "")}`;
+// ---------------------------------------------------------------- where the reader came from
+type Origin = { query: string; view: "queue" | "mine" | "all" | "groups"; name: string; filtered: boolean };
+const VIEW_NAME: Record<Origin["view"], string> = { queue: "Review queue", mine: "My cases", all: "All customers", groups: "Linked groups" };
+/** The Cases list a link to this page came from: its query string, carried in `from` (written by Cases.tsx, listOrigin). */
+export function originOf(from: string | null): Origin | null {
+  if (from === null) return null;
+  const query = new URLSearchParams(from);
+  const asked = query.get("view") ?? "queue";
+  const view = (asked in VIEW_NAME ? asked : "queue") as Origin["view"];
+  // the chosen group is which list is shown, not a filter on it
+  const filtered = [...query.keys()].some((name) => name !== "view" && !(view === "groups" && (name === "group" || name === "community_id")));
+  return { query: query.toString(), view, name: VIEW_NAME[view], filtered };
 }
-const signalOf = (data: Case, code: string) => data.signals.find((s) => s.code === code) ?? null;
-const valueOf = (data: Case, code: string) => signalOf(data, code)?.value ?? null;
 
-// ---------------------------------------------------------------- building blocks of this page
-/** The tab icons: plain line drawings, hidden from assistive technology (the tab's text names it). */
-const TAB_ICON: Record<Tab, ReactNode> = {
-  evidence: <path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" />,
-  returns: <path d="M4 11a8 8 0 0 1 14-4.3L20 9M20 4v5h-5M20 13a8 8 0 0 1-14 4.3L4 15M4 20v-5h5" />,
-  "linked accounts": (
-    <>
-      <circle cx="9" cy="8" r="3.5" />
-      <path d="M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1M16 4.6a3.5 3.5 0 0 1 0 6.8M21 20v-1a4 4 0 0 0-3-3.9" />
-    </>
-  ),
-  history: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
-  notes: <path d="M6 3h9l4 4v14H6zM9 9h6M9 13h6M9 17h4" />,
+type Listed = { id: string; hasCase: boolean };
+const NO_FILTER: CustomerFilters = {
+  review_only: true, eligibility: "all", search: "", evidence: "", disposition: "all", comparison: "all", wardrobing: "all", community: "all",
+  community_id: "", tier: "all", gate: "all", state: "all", history: "all",
 };
+/** The customers of that list, in its order, read with the filters the Cases page reads them with (Cases.tsx, CaseList,
+ *  MyCases and Groups; kept in step with it by hand). At most 500 are read. */
+export async function originList(runId: string, origin: Origin, fallback: boolean): Promise<Listed[]> {
+  const q = new URLSearchParams(origin.query);
+  const customers = (filters: Partial<CustomerFilters>) =>
+    allPages((cursor) => api.customers(runId, filters, cursor, 100), 5).then((items) => items.map((c) => ({ id: c.customer_id, hasCase: isCase(c) })));
+  if (origin.view === "mine") return customers({ review_only: false, mine: true });
+  const tier = (q.get("tier") ?? "all") as CustomerFilters["tier"];
+  if (origin.view === "all") return customers({ ...NO_FILTER, review_only: false, search: q.get("search") ?? "", tier });
+  if (origin.view === "groups") {
+    const groups = (await api.communities(runId)).items;
+    const wanted = q.get("group") ?? q.get("community_id");
+    const chosen = groups.find((g) => g.id === wanted) ?? groups[0];
+    return (chosen?.members ?? []).map((m) => ({ id: m.customer_id, hasCase: m.selected_for_review }));
+  }
+  const comparison = (q.get("comparison") ?? "all") as CustomerFilters["comparison"];
+  const show = q.get("show") ?? (comparison !== "all" || q.get("community_id") || q.get("state") ? "all" : "review");
+  return customers({
+    ...NO_FILTER,
+    review_only: show === "review",
+    eligibility: show === "insufficient" ? "insufficient_history" : show === "eligible" || show === "cleared" ? "eligible" : "all",
+    cleared_heavy: show === "cleared",
+    search: q.get("search") ?? "",
+    evidence: q.get("evidence") ?? "",
+    disposition: (q.get("disposition") ?? "all") as CustomerFilters["disposition"],
+    comparison: fallback ? "all" : comparison,
+    wardrobing: (q.get("wardrobing") ?? "all") as CustomerFilters["wardrobing"],
+    community: (q.get("community") ?? "all") as CustomerFilters["community"],
+    community_id: q.get("community_id") ?? "",
+    tier,
+    gate: (q.get("gate") ?? "all") as CustomerFilters["gate"],
+    state: (q.get("state") ?? "all") as CustomerFilters["state"],
+    history: (q.get("history") ?? "all") as NonNullable<CustomerFilters["history"]>,
+  });
+}
 
-/** A modal dialog: focus moves in and stays in, Escape or a click outside closes it, and focus goes back where it was. */
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    (box.current?.querySelector<HTMLElement>("textarea") ?? box.current?.querySelector<HTMLElement>("button"))?.focus();
-    return () => before?.focus();
-  }, []);
-  const keys = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const items = Array.from(box.current?.querySelectorAll<HTMLElement>("button:not(:disabled), select, textarea, a[href]") ?? []);
-    if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-  return (
-    <div className="dialog-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" ref={box} onKeyDown={keys}>
-        <div className="panel-head">
-          <h2 id="dialog-title">{title}</h2>
-          <button type="button" className="quiet" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-        {children}
+// ---------------------------------------------------------------- head: where the review stands
+/** A case exists for a customer in the review queue, or one a reviewer acted on. An unranked or logged customer has none. */
+const isCase = (c: Pick<Customer, "selected_for_review" | "workflow">) => hasCase(c) && (c.selected_for_review || c.workflow.state !== "new");
+
+/** The case's progress as steps with one caption. A case cleared from review never passed through an escalation, so that
+ *  step is left out. A customer without a case gets one sentence instead, with why it is not in the queue. */
+function Progress({ data }: { data: Case }) {
+  const { run } = useWorkspace();
+  const c = data.customer;
+  const w = c.workflow;
+  const earlier = earlierDecisionNote(c);
+  const note = [workflowNote(c), historyNote(c), earlier ? `earlier: ${earlier}` : null].filter(Boolean).join(" / ");
+  const caption = note && (
+    <small className="muted">
+      {note}
+      {earlier && <Info text="A decision on an earlier dataset belongs to that dataset; this dataset's review starts on its own." />}
+    </small>
+  );
+  if (!isCase(c)) {
+    const ranked = c.eligibility_status === "eligible";
+    const heavy = ranked && run ? clearedHeavyReturner(c, run) : false;
+    const absent = c.absent_signals?.length ? `Not observed for this customer: ${notObserved(c)}.` : "";
+    return (
+      <div className="case-progress">
+        <span className="case-outside">
+          <strong>{ranked ? `Not in the review queue${heavy ? ", although a heavy returner" : ""}` : "Not ranked: too little history"}</strong>
+          {ranked && c.cleared_reason ? `: ${CLEARED_REASON[c.cleared_reason]}` : ""}
+          <Info
+            text={
+              ranked
+                ? `The run left this customer outside the review queue, so there is no case. ${absent} You can still record whether you agree.`.replace(/ {2,}/g, " ")
+                : `Fewer than three mature sale lines (${plural(c.support_counts.mature_sale_lines, "mature sale line")} here), so the run gives no score and there is no case. The evidence can still be read.`
+            }
+          />
+        </span>
+        {caption}
       </div>
+    );
+  }
+  const cleared = w.state === "closed" && w.outcome === "cleared";
+  const closed = w.state === "closed" ? (w.outcome === "confirmed" ? "Closed: confirmed" : w.outcome === "not_confirmed" ? "Closed: not confirmed" : w.outcome === "cleared" ? "Closed: cleared" : "Closed") : "Closed";
+  const steps = cleared ? [STATE_LABEL.new, "In Review", closed] : [STATE_LABEL.new, "In Review", "Escalated", closed];
+  const current = w.state === "new" || w.state === "auto_logged" ? 0 : w.state === "in_review" ? 1 : w.state === "escalated" ? 2 : steps.length - 1;
+  // green for a confirmed outcome only, orange while escalated; cleared and not confirmed stay neutral
+  const tone = w.state === "escalated" ? "flag" : w.state === "closed" && w.outcome === "confirmed" ? "ok" : undefined;
+  return (
+    <div className="case-progress">
+      <Steps steps={steps} current={current} label={`Case progress: ${w.state === "closed" ? closed : STATE_LABEL[w.state]}`} tone={tone} />
+      {caption}
     </div>
   );
 }
 
-// ---------------------------------------------------------------- header
-/** One sentence for a customer outside the queue: the templated cleared reason, never generated text. */
-function ClearedHeader({ data }: { data: Case }) {
-  const { run } = useWorkspace();
-  const c = data.customer;
-  if (c.eligibility_status !== "eligible" || c.selected_for_review || !c.cleared_reason) return null;
-  const heavy = run ? clearedHeavyReturner(c, run) : false;
-  const rate = rawRate(c);
-  return (
-    <Callout>
-      <strong>Not in the review queue{heavy ? ", although a heavy returner" : ""}.</strong> {CLEARED_REASON[c.cleared_reason]}.
-      {heavy && run?.heavy_returner_cutoff !== null && run && rate !== null && (
-        <> Raw return rate {percent(rate, 0)}, at or above this run's heavy-returner cutoff of {percent(run.heavy_returner_cutoff, 0)}.</>
-      )}{" "}
-      {c.absent_signals?.length ? <>Not observed for this customer: {notObserved(c)}.</> : null}
-    </Callout>
-  );
-}
-
-// ---------------------------------------------------------------- evidence: why this score
-function Breakdown({ data }: { data: Case }) {
-  const [detail] = useModelDetail();
-  const b = data.score_breakdown;
-  const score = data.customer.risk_score;
-  if (!b || score === null) {
-    return (
-      <Panel title="Why this score">
-        <p className="muted">{score === null ? "No score: this customer is not ranked." : "No breakdown was recorded for this run."}</p>
-      </Panel>
-    );
-  }
-  const widest = Math.max(1, ...b.families.map((f) => Math.abs(f.delta_points)));
-  const selected = data.customer.selected_for_review;
-  const ordered = [...b.families].sort((x, y) => x.delta_points - y.delta_points);
-  // a selected case that would leave the queue without a family leans on it, however small the move in points
-  const decisive = (f: (typeof ordered)[number]) => selected && !f.in_queue_without && f.delta_points < 0;
-  const leans = ordered.filter((f) => f.delta_points <= -LEANS_ON || decisive(f));
-  const favour = ordered.filter((f) => f.delta_points >= LEANS_ON);
-  const quiet = ordered.filter((f) => Math.abs(f.delta_points) < LEANS_ON && !decisive(f));
-  return (
-    <Panel
-      title="Why this score"
-      help="What the score rests on for this customer. Each line asks one question: if this customer looked like a typical customer on this group of evidence alone, and everything else stayed as it is, where would the score be?"
-      aside={<span className="small">score {score.toFixed(1)}</span>}
-    >
-      <ul className="drivers">
-        {leans.map((f) => (
-          <li key={f.family}>
-            <strong>{f.label}</strong>: the score leans on this.
-            <small>
-              With a typical customer's values here the score would be {f.score_without.toFixed(1)} instead of {score.toFixed(1)}
-              {selected ? (f.in_queue_without ? ", and the case would still be in the queue." : ", and the case would leave the queue.") : "."}
-            </small>
-          </li>
-        ))}
-        {leans.length === 0 && (
-          <li>
-            No single group of evidence holds this score up.
-            <small>Setting any one group to a typical customer's values lowers the score by less than a point{selected ? " and leaves the case in the queue" : ""}.</small>
-          </li>
-        )}
-        {favour.map((f) => (
-          <li key={f.family}>
-            <strong>{f.label}</strong>: this counts in the customer's favour.
-            <small>With a typical customer's values here the score would be higher, {f.score_without.toFixed(1)} instead of {score.toFixed(1)}.</small>
-          </li>
-        ))}
-        {quiet.length > 0 && leans.length > 0 && (
-          <li>
-            Little or no effect on this score: {quiet.map((f) => f.label.toLowerCase()).join(", ")}.
-          </li>
-        )}
-      </ul>
-      {detail && (
-        <>
-      <h3>
-        Score by feature family
-        <Info
-          text={`The score the frozen model gives when one feature family sits at typical values (${b.typical_from === "training" ? "the training median" : "this dataset's median"}) and everything else stays as observed. A family that lowers the score when set to typical is one the score leans on. These are not parts that add up to the score.`}
-        />
-      </h3>
-      <div className="tablewrap">
-        <table className="breakdown">
-          <thead>
-            <tr>
-              <th scope="col">Feature family</th>
-              <th scope="col">Score with it at typical values</th>
-              <th scope="col">Change</th>
-              <th scope="col" title="The counterfactual: would this customer still be in the queue, everyone else unchanged?">
-                Without it
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {b.families.map((f) => (
-              <tr key={f.family}>
-                <th scope="row">
-                  {f.label}
-                  <small>{f.feature_count ? `${f.feature_count} feature(s)` : "not read by this bundle"}</small>
-                </th>
-                <td>{f.score_without.toFixed(1)}</td>
-                <td>
-                  <span className="delta-track" aria-hidden="true">
-                    <span
-                      className="delta-bar"
-                      style={{
-                        left: f.delta_points < 0 ? `${50 - (Math.abs(f.delta_points) / widest) * 50}%` : "50%",
-                        width: `${(Math.abs(f.delta_points) / widest) * 50}%`,
-                      }}
-                    />
-                  </span>{" "}
-                  {f.delta_points > 0 ? "+" : ""}
-                  {f.delta_points.toFixed(1)}
-                </td>
-                <td>
-                  {f.in_queue_without ? "still in the queue" : "out of the queue"}
-                  <small>tier {TIER_LABEL[f.tier_without]}</small>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-        </>
-      )}
-      <h3>
-        Analyst rules that would have fired
-        <Info text="The rulebook is a report-only reference. It is not part of the score." />
-      </h3>
-      <ul className="facts">
-        {data.rules_fired.map((rule) => (
-          <li key={rule.rule_id}>
-            {rule.fired === null ? "n/a" : rule.fired ? "Fired" : "Not fired"}: {rule.label}
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------- evidence: expected vs actual, in three lines
-function ExpectedSummary({ data, onOpenReturns }: { data: Case; onOpenReturns: () => void }) {
-  const [detail] = useModelDetail();
-  const b = data.customer.basket_expectation;
-  if (!b) return <Panel title="Expected vs actual returns"><p className="muted">No mature purchase yet, so there is no expectation.</p></Panel>;
-  return (
-    <Panel title="Expected vs actual returns" aside={<span className="small">units on mature sale lines</span>}>
-      <Row name="Actual units requested for return" help="Rejected requests count, because an attempt is evidence; withdrawn requests do not.">
-        {number(b.actual_units)} of {number(b.purchased_units)} bought
-      </Row>
-      <Row name="Expected for this basket" help="From other customers who bought the same products.">
-        {b.expected_units.toFixed(1)}
-      </Row>
-      <Row name="Usual range for this basket" help={detail ? "Expected plus or minus two standard deviations." : "A rule-of-thumb range around the expected figure, from how much buyers of the same products vary."}>
-        {b.band_low !== null && b.band_high !== null ? `${b.band_low.toFixed(1)} to ${b.band_high.toFixed(1)} units` : "not available"}
-      </Row>
-      <p className="actions">
-        <button type="button" onClick={onOpenReturns}>
-          See the chart, timing and styles in Returns
-        </button>
-      </p>
-    </Panel>
-  );
-}
-
-function Wardrobing({ data }: { data: Case }) {
-  const w = data.wardrobing;
-  return (
-    <Panel title="Wardrobing indicator" help={w.limitation || undefined} aside={<Badge text={w.status} tone={w.status === "elevated" ? "amber" : "gray"} />}>
-      <Row name="Indicator score" help="Integer points from the signals below; separate from the model score.">
-        {w.indicator_score === null ? "not available" : `${w.indicator_score} / 100`}
-      </Row>
-      {w.signals.length === 0 ? (
-        <p className="muted">{w.status === "insufficient_evidence" ? "No item return to assess." : w.status === "incomplete" ? "Too few other customers in this dataset to compare with." : "No signal fired."}</p>
-      ) : (
-        w.signals.map((signal) => (
-          <Row key={signal.code} name={signal.label}>
-            {signalValue(signal)}
-          </Row>
-        ))
-      )}
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------- returns: the figures, the chart, timing and styles
-/** Where the requested units sit against the usual range for this basket. */
-function againstRange(b: NonNullable<Case["customer"]["basket_expectation"]>): "above" | "within" | "below" | null {
-  if (b.band_low === null || b.band_high === null) return null;
-  return b.actual_units > b.band_high ? "above" : b.actual_units < b.band_low ? "below" : "within";
-}
-
-function ReturnFigures({ data }: { data: Case }) {
-  const b = data.customer.basket_expectation;
-  const counts = data.customer.support_counts;
-  const requested = b ? b.actual_units : counts.mature_requested_units;
-  const purchased = b ? b.purchased_units : counts.mature_purchased_units;
-  const rate = valueOf(data, "raw_return_rate") ?? (purchased ? requested / purchased : null);
-  const expectedRate = valueOf(data, "expected_return_rate") ?? (b && purchased ? b.expected_units / purchased : null);
-  const ratio = b && b.expected_units > 0 ? b.actual_units / b.expected_units : null;
-  const where = b ? againstRange(b) : null;
-  return (
-    <Kpis
-      caption="Returns at a glance"
-      items={[
-        {
-          name: "Return Requests",
-          value: (
-            <>
-              {number(requested)} / {number(purchased)} <span className="unit">units</span>
-            </>
-          ),
-          help: "Units requested for return of the units bought, on mature sale lines.",
-        },
-        { name: "Observed Return Rate", value: percent(rate, 0), help: "Rejected requests count; withdrawn ones do not." },
-        { name: "Expected Return Rate", value: percent(expectedRate, 0), help: "From other customers who bought the same products." },
-        {
-          name: "vs Expected",
-          value: ratio === null ? "n/a" : <span className={"pill" + (where === "above" ? " amber" : "")}>{ratio.toFixed(1)}&times; expected</span>,
-          note: where ? `${where} the usual range for this basket` : b ? "no usual range available" : "no mature purchase yet",
-        },
-      ]}
-    />
-  );
-}
-
-function ExpectedChart({ data }: { data: Case }) {
-  const [detail] = useModelDetail();
-  const b = data.customer.basket_expectation;
-  if (!b) return <Panel title="Expected vs Actual Returns"><p className="muted">No mature purchase yet, so there is no expectation.</p></Panel>;
-  const top = Math.max(b.actual_units, b.band_high ?? b.expected_units, b.expected_units) * 1.15 || 1;
-  const pct = (v: number) => `${Math.min(100, (v / top) * 100)}%`;
-  const range = b.band_low !== null && b.band_high !== null ? `${b.band_low.toFixed(1)} - ${b.band_high.toFixed(1)}` : "n/a";
-  const bracketing = signalOf(data, "bracketing_units");
-  const kept = signalOf(data, "bracketing_kept_units");
-  return (
-    <Panel
-      title="Expected vs Actual Returns"
-      aside={<span className="small" title="Expected values come from other customers who bought the same products; the usual range is a rule of thumb around that figure">units on mature sale lines</span>}
-    >
-      <div className="legend" aria-hidden="true">
-        <span>
-          <i style={{ background: "#cfe3d4" }} />
-          Usual range (expected)
-        </span>
-        <span>
-          <i style={{ background: "#5a8a6c" }} />
-          Expected units
-        </span>
-        <span>
-          <i style={{ background: "var(--ink)" }} />
-          Requested units
-        </span>
-      </div>
-      <div className="band-chart" role="img" aria-label={`Requested ${b.actual_units} units against ${b.expected_units.toFixed(1)} expected, usual range ${range}`}>
-        {b.band_low !== null && b.band_high !== null && <span className="band-range" style={{ left: pct(b.band_low), width: `calc(${pct(b.band_high)} - ${pct(b.band_low)})` }} />}
-        <span className="band-expected" style={{ left: pct(b.expected_units) }} title={`expected ${b.expected_units.toFixed(1)}`} />
-        <span className="band-mark" style={{ left: pct(b.actual_units) }} title={`requested ${b.actual_units}`} />
-      </div>
-      <div className="band-scale" aria-hidden="true">
-        <span>0</span>
-        <span>
-          {b.expected_units.toFixed(1)} expected / {number(b.actual_units)} requested
-        </span>
-        <span>{top.toFixed(0)}</span>
-      </div>
-      <div className="trio">
-        <div>
-          <strong>{number(b.actual_units)}</strong>
-          <span>Requested units</span>
-        </div>
-        <div>
-          <strong>{b.expected_units.toFixed(1)}</strong>
-          <span>Expected units</span>
-        </div>
-        <div>
-          <strong>{range}</strong>
-          <span>Usual peer range</span>
-        </div>
-      </div>
-      {data.customer.refunded_inr !== null && data.customer.refunded_inr !== undefined && (
-        <Row
-          name="Refunds paid"
-          help="On a transaction claim no item comes back to inspect. Withdrawn and rejected requests carry no refund."
-          note={`${rupees(data.customer.claim_refunded_inr ?? 0) || "INR 0"} of it on transaction claims`}
-        >
-          {rupees(data.customer.refunded_inr) || "INR 0"}
-        </Row>
-      )}
-      {bracketing && bracketing.value !== null && bracketing.denominator ? (
-        <Row name="Bought as two or more sizes of one style in one order" note={kept && kept.value !== null ? `${number(kept.value)} of those units were kept` : undefined}>
-          {number(bracketing.value)} of {number(bracketing.denominator)} units
-        </Row>
-      ) : null}
-      {detail && (
-        <Row name="Residual z" help="Heuristic, not a significance test.">
-          {b.z === null ? "n/a" : b.z.toFixed(2)}
-        </Row>
-      )}
-    </Panel>
-  );
-}
-
-const TIMING_ORDER = ["median_window_ratio", "late_return_lines", "damage_reason_share", "requested_refund_ratio", "open_window_share", "claim_lines", "claim_share",
-  "coordinated_claim_share"];
-function Timing({ data }: { data: Case }) {
-  const byCode = Object.fromEntries(data.signals.map((s) => [s.code, s]));
-  const medianDay = valueOf(data, "median_return_day");
-  const rows = TIMING_ORDER.filter((code) => byCode[code]);
-  return (
-    <Panel title="Return Timing & Composition">
-      {medianDay !== null && <Row name="Median return time">Day {number(medianDay)} after delivery</Row>}
-      {rows.map((code) => (
-        <Row key={code} name={byCode[code].label} note={byCode[code].source_refs.length ? `${byCode[code].source_refs.length} source line(s) in the timeline` : undefined}>
-          {signalValue(byCode[code])}
-        </Row>
-      ))}
-      {medianDay === null && rows.length === 0 && <p className="muted">No return request to describe.</p>}
-    </Panel>
-  );
-}
-
-function StylesReturned({ data, runId }: { data: Case; runId: string }) {
-  return (
-    <Panel
-      title="Styles This Customer Returned or Claimed On"
-      help="The signal is what the style's own returns say about it, over every buyer. Evidence about a product never clears, or condemns, a customer by itself."
-    >
-      {data.styles.length === 0 ? (
-        <p className="muted">No return request on any style.</p>
-      ) : (
-        <div className="tablewrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Style</th>
-                <th scope="col">Category</th>
-                <th scope="col" title="What the style's own returns say about it, over every buyer">
-                  Signal
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.styles.map((style) => (
-                <tr key={style.style_id}>
-                  <td>
-                    <Link className="link" to={`/runs/${runId}/styles/${style.style_id}`}>
-                      {style.name}
-                    </Link>
-                    <small>{style.style_id}</small>
-                  </td>
-                  <td>{label(style.category)}</td>
-                  <td>
-                    <Badge
-                      text={VERDICT[style.state].label}
-                      tone={style.state === "targeting" || style.state === "mixed_or_uncertain" || style.state === "quality" ? "amber" : "gray"}
-                      title={VERDICT[style.state].sentence}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function Returns({ data, runId }: { data: Case; runId: string }) {
-  return (
-    <>
-      <ReturnFigures data={data} />
-      <div className="grid">
-        <ExpectedChart data={data} />
-        <Timing data={data} />
-      </div>
-      <StylesReturned data={data} runId={runId} />
-      <ReturnLines data={data} runId={runId} />
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- return behaviour: every request line and order
-function ReturnLines({ data, runId }: { data: Case; runId: string }) {
-  const [detail] = useModelDetail();
-  const returns = data.timeline.filter((e) => e.event_type !== "purchase");
-  const withdrawn = returns.filter((e) => e.line_status === "withdrawn").length; // listed, never counted in the evidence
-  const purchases = data.timeline.filter((e) => e.event_type === "purchase");
-  const orders = new Map<string, typeof purchases>();
-  for (const p of purchases) if (p.order_id) orders.set(p.order_id, [...(orders.get(p.order_id) ?? []), p]);
-  const bracketed = Array.from(orders.values()).filter((lines) => new Set(lines.map((l) => l.style_id)).size < lines.length);
-  return (
-    <>
-      <Panel
-        title="Return behaviour"
-        help="Reason codes come from the codebook; the customer's free-text reason is never read or shown. Every request line is listed; the counts in the evidence leave out requests the customer withdrew and keep rejected ones."
-        aside={
-          <span className="small">
-            {returns.length} request line(s)
-            {withdrawn ? `, ${withdrawn} withdrawn and not counted` : ""}
-          </span>
-        }
-      >
-        {returns.length === 0 ? (
-          <p className="muted">No return request is recorded for this customer.</p>
-        ) : (
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Requested</th>
-                  <th scope="col">Order / line</th>
-                  <th scope="col">Style / SKU / size</th>
-                  <th scope="col">Units</th>
-                  <th scope="col">Reason code</th>
-                  <th scope="col">Day in window</th>
-                  <th scope="col">Item received</th>
-                  <th scope="col">Refund</th>
-                </tr>
-              </thead>
-              <tbody>
-                {returns.map((e) => (
-                  <tr key={e.source_ref}>
-                    <td>
-                      {ist(e.observed_at)}
-                      <small>
-                        {e.event_type === "transaction_claim" ? "transaction claim" : "return request"}
-                        {e.line_status === "withdrawn" ? " / withdrawn by the customer, not counted" : e.line_status ? ` / ${label(e.line_status)}` : ""}
-                      </small>
-                    </td>
-                    <td>
-                      {e.order_id ?? ""}
-                      <small>line {e.order_line_no ?? ""}</small>
-                    </td>
-                    <td>
-                      {e.style_id && <Link to={`/runs/${runId}/styles/${e.style_id}`}>{e.style_id}</Link>}
-                      <small>
-                        {e.sku} {e.size ? `/ size ${e.size}` : ""}
-                      </small>
-                    </td>
-                    <td>{e.quantity ?? ""}</td>
-                    <td>
-                      {e.reason_code ? label(e.reason_code) : ""}
-                      <small>
-                        {e.reason_group ? label(e.reason_group) : ""}
-                        {e.linked_claim ? " / a linked account claimed on this style within 7 days" : ""}
-                      </small>
-                    </td>
-                    <td>{e.day_in_window !== null && e.window_days !== null ? `day ${e.day_in_window} of ${e.window_days}` : ""}</td>
-                    <td>{e.item_received === null ? <span className="muted">no item due back</span> : e.item_received ? "yes" : "no"}</td>
-                    <td>{e.amount_inr ? rupees(e.amount_inr) : ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-      <Panel title="Orders" aside={<span className="small">{purchases.length} sale line(s) in {orders.size} order(s)</span>}>
-        {bracketed.length > 0 && (
-          <p className="small">
-            {bracketed.length} order(s) hold two or more sizes of one style (size bracketing):{" "}
-            {bracketed.map((lines) => lines[0].order_id).join(", ")}.
-          </p>
-        )}
-        <ol className="timeline">
-          {purchases.map((e) => (
-            <li className="event" key={e.source_ref}>
-              <strong>
-                {ist(e.observed_at, false)} / order {e.order_id} line {e.order_line_no}
-              </strong>
-              <small>
-                {e.quantity} x {e.style_id ? <Link to={`/runs/${runId}/styles/${e.style_id}`}>{e.style_id}</Link> : ""} {e.sku} size {e.size} / {e.line_status ? label(e.line_status) : ""}
-                {e.window_days ? ` / ${e.window_days}-day window` : ""} {e.amount_inr ? `/ ${rupees(e.amount_inr)}` : ""}
-              </small>
-              {detail && <small>{e.source_ref}</small>}
-            </li>
-          ))}
-        </ol>
-      </Panel>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- linked accounts
-function Group({ community, self, runId }: { community: Community; self: string; runId: string }) {
-  const { run } = useWorkspace();
-  const ringRate = community.purchased_units ? community.requested_units / community.purchased_units : null;
-  const mean = run?.mean_return_rate ?? null;
-  return (
-    <Panel
-      title={`Linked accounts: ${community.kind === "ring" ? "ring pattern" : "household pattern"}`}
-      help={`Method: ${community.method === "louvain" ? "one part of a large component, split by Louvain" : "a whole connected component"}. The kind is a stated rule over observed evidence; membership is not guilt, and a household shares identifiers too.`}
-      aside={<Badge text={community.kind} tone={community.kind === "ring" ? "amber" : "gray"} />}
-    >
-      <p className="muted">
-        {community.size} accounts linked by two or more shared identifier types.{" "}
-        {community.kind === "ring"
-          ? `Ring pattern: ${community.coordinated_claim_matches ? `${community.coordinated_claim_matches} coordinated claim match(es) on the same style within 7 days` : ""}${
-              community.coordinated_claim_matches && community.selected_count >= 2 ? ", and " : ""
-            }${community.selected_count >= 2 ? `${community.selected_count} members selected for review` : ""}.`
-          : "Household pattern: no coordinated claim, at most one member selected for review."}{" "}
-        {ringRate !== null && (
-          <>
-            Across the group {percent(ringRate, 0)} of mature units came back
-            {mean !== null ? `, against ${percent(mean, 0)} for the run` : ""}.
-          </>
-        )}
-      </p>
-      <div className="nodes" aria-label="Members">
-        {community.members.map((m) => (
-          <div key={m.customer_id} className={"node" + (m.customer_id === self ? " self" : "")}>
-            {m.customer_id === self ? <strong>{m.customer_id}</strong> : <Link to={`/runs/${runId}/customers/${m.customer_id}`}>{m.customer_id}</Link>}
-            <small>
-              {m.risk_score === null ? "unranked" : `score ${m.risk_score.toFixed(1)}`}
-              {m.rank ? ` / rank ${number(m.rank)}` : ""} / {m.selected_for_review ? "selected" : "not selected"}
-            </small>
-            <small>
-              {m.mature_requested_units} of {m.mature_purchased_units} units returned
-            </small>
-          </div>
-        ))}
-      </div>
-      <h3>Edges between members</h3>
-      <ul className="facts">
-        {community.edges.map((e) => (
-          <li key={e.a + e.b}>
-            {e.a} and {e.b}: {e.types.join(" + ")}
-            {e.coordinated_claim_matches ? ` / ${e.coordinated_claim_matches} coordinated claim match(es)` : ""}
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
-}
-
-function Linked({ data, runId }: { data: Case; runId: string }) {
-  const { run } = useWorkspace();
-  const count = signalOf(data, "supported_neighbor_count");
-  const fanout = signalOf(data, "max_identifier_fanout");
-  const group = data.community;
-  const groupRate = group && group.purchased_units ? group.requested_units / group.purchased_units : null;
-  return (
-    <>
-      <Kpis
-        caption="Linked accounts at a glance"
-        items={[
-          { name: "Accounts in the group", value: group ? number(group.size) : "none", help: "Accounts linked by two or more shared identifier types." },
-          { name: "Pattern", value: group ? <Badge text={group.kind} tone={group.kind === "ring" ? "amber" : "gray"} /> : "n/a", help: "A stated rule over observed evidence; membership is not guilt." },
-          { name: "Members in the queue", value: group ? `${number(group.selected_count)} of ${number(group.size)}` : "n/a" },
-          { name: "Matched claims", value: group ? number(group.coordinated_claim_matches) : "n/a", help: "Claims by two members on the same style within 7 days." },
-          {
-            name: "Group return rate",
-            value: percent(groupRate, 0),
-            note: run && run.mean_return_rate !== null ? `against ${percent(run.mean_return_rate, 0)} for the run` : "of mature units bought",
-          },
-        ]}
-      />
-      {data.community ? (
-        <Group community={data.community} self={data.customer.customer_id} runId={runId} />
-      ) : (
-        <Panel title="Linked accounts">
-          <p className="muted">No account shares two identifier types with this customer.</p>
-        </Panel>
-      )}
-      <Panel
-        title="Observed relationship support"
-        help="A link needs at least two shared identifier types (address, device, payment). A value used by more than 25 accounts is ignored. Sharing is not guilt: households share too. These counts are shown as evidence and are not inputs to the model."
-      >
-        {count && <Row name={count.label}>{count.value ?? 0}</Row>}
-        {fanout && <Row name={fanout.label}>{fanout.value ?? 0}</Row>}
-        {data.neighbors.length > 0 && (
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Account</th>
-                  <th scope="col">Score / rank</th>
-                  <th scope="col">Shared identifier types</th>
-                  <th scope="col">Largest group on one value</th>
-                  <th scope="col">Same-style claims within 7 days</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.neighbors.map((n) => (
-                  <tr key={n.customer_id}>
-                    <td>
-                      <Link className="link" to={`/runs/${runId}/customers/${n.customer_id}`}>
-                        {n.customer_id}
-                      </Link>
-                    </td>
-                    <td>
-                      {n.risk_score === null ? "unranked" : n.risk_score.toFixed(1)}
-                      <small>{n.rank ? `rank ${number(n.rank)} / ${n.selected_for_review ? "selected" : "not selected"}` : ""}</small>
-                    </td>
-                    <td>{n.shared_types.join(" + ")}</td>
-                    <td>{n.max_value_fanout} accounts</td>
-                    <td>{n.coordinated_claim_matches ? `${n.coordinated_claim_matches} of this customer's claims` : "none"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- memo
-function MemoPanel({ data }: { data: Case }) {
-  const m = data.memo;
-  const gate = data.customer.gate_outcome;
-  return (
-    <Panel
-      title="Investigation memo"
-      help="A draft written from the case as shown and checked against it: every number cited is a value or denominator of the case."
-      aside={<Badge text={m.status === "ok" ? "draft" : m.status} tone={m.status === "ok" ? "green" : "gray"} />}
-    >
-      {m.status === "ok" ? (
-        <div className="memo">
-          <h3>Summary</h3>
-          <p>{m.summary}</p>
-          <h3>Key evidence</h3>
-          <ul className="facts">
-            {m.key_evidence.map((item, i) => (
-              <li key={i}>
-                {item.statement}
-                <small>
-                  {PANEL_LABEL[item.panel]} / {number(item.value, Number.isInteger(item.value) ? 0 : 2)}
-                  {item.denominator !== null ? ` of ${number(item.denominator, Number.isInteger(item.denominator) ? 0 : 2)}` : ""}
-                </small>
-              </li>
-            ))}
-          </ul>
-          <h3>Alternative explanations</h3>
-          <ul className="facts">
-            {m.alternative_explanations.map((text) => (
-              <li key={text}>{text}</li>
-            ))}
-          </ul>
-          <h3>Recommended action</h3>
-          <p>
-            {m.recommended_action ? GATE_LABEL[m.recommended_action] : "n/a"}
-            {gate && m.recommended_action && m.recommended_action !== gate ? <small> (the gate rule says {GATE_LABEL[gate]})</small> : null}
-          </p>
-          <p className="small">
-            {m.model} / {ist(m.generated_at)} / attempt {m.attempts}
-          </p>
-        </div>
-      ) : m.status === "pending" ? (
-        <p className="muted" role="status">
-          Being drafted; it arrives after the run.
-        </p>
-      ) : m.status === "not_selected" ? (
-        <p className="muted">No memo: memos are drafted for customers in the review queue only.</p>
-      ) : (
-        <p className="muted">
-          Memo unavailable. {MEMO_REASON[m.reason ?? ""] ?? `The draft did not pass the check (${m.reason}).`}
-          {m.attempts ? ` ${m.attempts} attempt(s).` : ""}
-        </p>
-      )}
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------- decision
-/** The kinds this screen writes; the list still shows the kinds of the earlier two-person workflow. */
-type ActionKind = Exclude<ReviewKind, "request_approval" | "approve" | "reject">;
-/** Whether the signed-in person opened this case: by user id (contract 1.16.0); an open written before sign-in existed has only its typed name. */
-function openedByMe(w: Case["customer"]["workflow"], me: { user_id: string; display_name: string }): boolean {
-  return w.opened_by_user_id ? w.opened_by_user_id === me.user_id : !!w.opened_by && w.opened_by === me.display_name;
-}
-
-/** The decision form, shown in the dialog the header's status button opens. `onDone` is told what was recorded. */
-function Decision({ data, runId, onDone }: { data: Case; runId: string; onDone: (kind: string) => void }) {
-  const { me, can } = useSession();
-  const w = data.customer.workflow;
-  const selected = data.customer.selected_for_review;
-  const [disposition, setDisposition] = useState<Disposition>("needs_investigation");
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState<ActionKind | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const decide = can("decide");
-  const act = async (kind: ActionKind, override?: Disposition, text?: string) => {
-    const body = text ?? note.trim();
-    if (!body) {
-      setError(new ApiError(422, { error_code: "note_required", message: "A note is required with every action.", request_id: "", details: [] }));
-      return;
-    }
-    setBusy(kind);
-    setError(null);
-    try {
-      await api.appendReview(runId, data.customer.customer_id, { kind, disposition: override ?? disposition, note: body, idempotency_key: newKey() });
-      onDone(kind);
-    } catch (failure) {
-      setError(failure instanceof ApiError ? failure : new ApiError(0, null));
-    } finally {
-      setBusy(null);
-    }
-  };
-  return (
-    <>
-      <Row name="Status" note={w.opened_at ? `opened by ${w.opened_by} / ${ist(w.opened_at)}` : undefined}>
-        {STATE_LABEL[w.state]}
-      </Row>
-      {w.decided_by && (
-        <Row name={w.outcome === "cleared" ? "Cleared by" : "Closed by"} note={ist(w.decided_at)}>
-          {w.decided_by}
-          {w.outcome && w.outcome !== "cleared" ? ` (${OUTCOME_LABEL[w.outcome]})` : ""}
-        </Row>
-      )}
-      <form
-        className="decision"
-        onSubmit={(event: FormEvent) => {
-          event.preventDefault();
-        }}
-      >
-        <div className="filters">
-          <p className="small">
-            Acting as <strong>{me.display_name}</strong>
-            <Info text="Open takes the case into review. Clear Case closes it as likely legitimate. Escalate Case hands it to the investigation team; a lead later closes it with their outcome, confirmed or not confirmed. Every action is appended, never edited. None of these approves, refuses or reverses a return or a refund." />
-          </p>
-          <label title="The reading is stored with a note. Clear, Escalate and the two outcomes set their own.">
-            Your reading
-            <select value={disposition} onChange={(e) => setDisposition(e.target.value as Disposition)}>
-              <option value="needs_investigation">Needs investigation</option>
-              <option value="likely_legitimate">Likely legitimate</option>
-              <option value="unresolved">Unresolved</option>
-            </select>
-          </label>
-        </div>
-        <label>
-          Note (required with every action)
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} placeholder="What you looked at and why" />
-        </label>
-        {selected ? (
-          <>
-            {(w.state === "new" || w.state === "closed" || w.state === "auto_logged") && (
-              <button type="button" className="primary" disabled={busy !== null} onClick={() => act("open")}>
-                {w.state === "closed" ? "Reopen case" : "Open case"}
-              </button>
-            )}
-            {w.state === "in_review" && (
-              <>
-                <button type="button" disabled={busy !== null} onClick={() => act("clear", "likely_legitimate")}>
-                  Clear Case
-                </button>
-                <button type="button" className="primary" disabled={busy !== null} onClick={() => act("escalate", "needs_investigation")}>
-                  Escalate Case
-                </button>
-              </>
-            )}
-            {w.state === "escalated" && decide && (
-              <>
-                <button type="button" className="primary" disabled={busy !== null} onClick={() => act("close", "needs_investigation")}>
-                  Close: confirmed
-                </button>
-                <button type="button" disabled={busy !== null} onClick={() => act("close", "likely_legitimate")}>
-                  Close: not confirmed
-                </button>
-              </>
-            )}
-            {w.state === "escalated" && !decide && <p className="small">Closing an escalated case needs the approver (lead) role.</p>}
-          </>
-        ) : (
-          <>
-            <p className="small">Outside the queue: record whether you agree with the run leaving this customer in the log.</p>
-            <button type="button" disabled={busy !== null} onClick={() => act("feedback", "likely_legitimate", note.trim() || "Agree: left in the log.")}>
-              Agree
-            </button>
-            <button type="button" disabled={busy !== null} onClick={() => act("feedback", "needs_investigation", note.trim() || "Disagree: this deserves a look.")}>
-              Disagree
-            </button>
-          </>
-        )}
-        <button type="button" disabled={busy !== null} onClick={() => act("note")}>
-          Add a note only
-        </button>
-        <span role="status" className="small">
-          {busy ? " Saving..." : ""}
-        </span>
-      </form>
-      {error && <ErrorBox error={error} />}
-      <p className="small">
-        Suggested next step: {data.customer.gate_outcome ? GATE_LABEL[data.customer.gate_outcome] : "n/a"}. Nothing here reaches the order or refund system.
-      </p>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- threshold slider
-function Slider({ data, distribution, curves }: { data: Case; distribution: ScoreDistribution | null; curves: Curves | null }) {
-  const { run } = useWorkspace();
-  const [threshold, setThreshold] = useState<number | null>(null);
-  if (!distribution) return null;
-  const edges = distribution.bins.map((b) => b.lower);
-  const budgetEdge = distribution.threshold_score !== null ? edges.filter((e) => e <= (distribution.threshold_score as number)).at(-1) ?? 0 : 0;
-  const t = threshold ?? budgetEdge;
-  const bin = distribution.bins.find((b) => b.lower === t) ?? distribution.bins[0];
-  const size = bin.at_or_above;
-  const score = data.customer.risk_score;
-  const inQueue = score !== null && score >= t;
-  const heavy = curves ? [...curves.points].sort((a, b) => Math.abs(a.k - size) - Math.abs(b.k - size))[0] : null;
-  const maxCount = Math.max(1, ...distribution.bins.map((b) => b.count));
-  return (
-    <Panel title="If the threshold moved" help="Counts over this run's stored scores. Moving the slider changes nothing about the run." aside={<span className="small">queue at any score</span>}>
-      <div className="histogram" aria-hidden="true">
-        {distribution.bins.map((b) => (
-          <span key={b.lower} className={b.lower >= t ? "above" : ""} style={{ height: `${(b.count / maxCount) * 100}%` }} title={`${b.lower}-${b.upper}: ${b.count}`} />
-        ))}
-      </div>
-      <input
-        type="range"
-        className="slider"
-        min={0}
-        max={100 - distribution.bin_width}
-        step={distribution.bin_width}
-        value={t}
-        onChange={(e) => setThreshold(Number(e.target.value))}
-        aria-label="Score threshold"
-      />
-      <p>
-        At a threshold of <strong>{t}</strong> the queue holds <strong>{number(size)}</strong> of {number(distribution.eligible_count)} eligible customers
-        {distribution.review_budget !== null ? ` (budget ${number(distribution.review_budget)}${run?.threshold_score !== null && run ? `, cut at ${run.threshold_score.toFixed(1)}` : ""})` : ""}.
-        This customer {score === null ? "has no score" : inQueue ? "would be in the queue" : "would be outside the queue"}.
-      </p>
-      {heavy && (
-        <p className="small">
-          Benchmark labels, evaluation only: a queue of {number(heavy.k)} would hold {number(heavy.model_abusers_caught)} of {number(curves!.abusers)} abusers and{" "}
-          {number(heavy.model_legitimate_heavy_reviewed)} of {number(curves!.legitimate_heavy_returners)} legitimate heavy returners
-          {heavy.k !== size ? ` (nearest published point)` : ""}.
-        </p>
-      )}
-      {threshold !== null && threshold !== budgetEdge && (
-        <button type="button" onClick={() => setThreshold(null)}>
-          Back to the budget cut
-        </button>
-      )}
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------- history across snapshots (contract 1.15.0)
-type HistoryEntry = Case["history"][number];
-
-/** One sentence over the snapshots: how often the customer was in the queue and how its reviews ended. */
-export function historySummary(history: HistoryEntry[]): string {
-  const present = history.filter((h) => h.present);
-  const queued = present.filter((h) => h.selected_for_review).map((h) => snapshotDate(h.cutoff));
-  const decided = present.filter((h) => h.workflow && h.workflow.state === "closed");
-  const parts = [`${present.length} of ${history.length} scored dataset(s) include this customer`];
-  parts.push(queued.length ? `selected for review on ${queued.length}: ${queued.join(", ")}` : "never selected for review");
-  for (const h of decided) parts.push(`${h.workflow!.outcome ? OUTCOME_LABEL[h.workflow!.outcome] : "closed"} on ${snapshotDate(h.cutoff)} by ${h.workflow!.decided_by}`);
-  return parts.join("; ") + ".";
-}
-
-function History({ data }: { data: Case }) {
-  const history = data.history;
-  if (history.length < 2) {
-    return (
-      <Panel title="Customer history">
-        <p className="muted">This is the only scored dataset. Later datasets of the same customers will be listed here.</p>
-      </Panel>
-    );
-  }
-  const present = history.filter((h) => h.present);
-  const decided = present.filter((h) => h.workflow && h.workflow.state === "closed");
-  const first = present[0];
-  return (
-    <>
-    <Kpis
-      caption="History at a glance"
-      items={[
-        { name: "Datasets with this customer", value: `${present.length} of ${history.length}`, note: "scored datasets" },
-        { name: "Selected for review", value: `${present.filter((h) => h.selected_for_review).length} of ${present.length}`, help: "Datasets where the customer was in the queue." },
-        { name: "Reviews closed", value: number(decided.length), note: decided.length ? `latest: ${snapshotDate(decided[decided.length - 1].cutoff)}` : undefined },
-        { name: "First seen", value: first ? snapshotDate(first.cutoff) : "n/a", help: "The earliest scored dataset that has the account." },
-      ]}
-    />
-    <Panel
-      title="Customer history"
-      help="The same customer under the same identifier. Each row is read from that dataset's own stored results; nothing is recomputed or carried between datasets. The review runs per dataset, so a decision on an earlier dataset does not decide this one."
-    >
-      <p>{historySummary(history)}</p>
-      <div className="tablewrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Data as of</th>
-              <th scope="col">Rank / score</th>
-              <th scope="col">Recommendation</th>
-              <th scope="col">Returns and refunds</th>
-              <th scope="col">Review there</th>
-            </tr>
-          </thead>
-          <tbody>
-            {history.map((h) => (
-              <tr key={h.dataset_id} className={h.current ? "current" : undefined}>
-                <td>
-                  <strong>{snapshotDate(h.cutoff)}</strong>
-                  <small>{h.current ? "this dataset" : h.present ? <Link to={`/runs/${h.run_id}/customers/${data.customer.customer_id}`}>open this case there</Link> : ""}</small>
-                </td>
-                {!h.present ? (
-                  <td colSpan={4} className="muted">
-                    Not in this dataset: the account did not exist yet at that cutoff.
-                  </td>
-                ) : (
-                  <>
-                    <td>
-                      {h.rank ? `Rank ${number(h.rank)}` : "not ranked"}
-                      <small>{h.risk_score === null ? "" : `score ${h.risk_score.toFixed(1)}`}{h.selected_for_review ? " / selected for review" : ""}</small>
-                    </td>
-                    <td>
-                      <GateBadge gate={h.gate_outcome} />
-                      <small>{h.community_kind ? `in a ${h.community_kind}` : "no linked group"}</small>
-                    </td>
-                    <td>
-                      {h.mature_requested_units} / {h.mature_purchased_units} units
-                      <small>{h.refunded_inr === null ? "refunds n/a" : `${rupees(h.refunded_inr)} refunded`}</small>
-                    </td>
-                    <td>
-                      {h.workflow ? STATE_LABEL[h.workflow.state] : "n/a"}
-                      <small>
-                        {h.workflow?.decided_by ? `by ${h.workflow.decided_by}` : h.workflow?.opened_by ? `opened by ${h.workflow.opened_by}` : ""}
-                        {h.notes ? `${h.workflow?.decided_by || h.workflow?.opened_by ? " / " : ""}${h.notes} note(s)` : ""}
-                      </small>
-                    </td>
-                  </>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- notes
-function Notes({ data, runId, onAdd }: { data: Case; runId: string; onAdd?: () => void }) {
-  const [detail] = useModelDetail();
-  return (
-    <Panel
-      title={data.reviews.length ? `${data.reviews.length} ${data.reviews.length === 1 ? "entry" : "entries"}, oldest first` : "No entry yet"}
-      help="Entries are append only and stay with this customer across runs and datasets. To correct one, add another. Each is recorded under the person who was signed in; entries from before sign-in existed carry a typed, unverified name."
-      aside={
-        onAdd && (
-          <button type="button" onClick={onAdd}>
-            Add a note
-          </button>
-        )
-      }
-    >
-      {data.reviews.map((review) => (
-        <article className="note" key={review.review_id}>
-          <Badge text={review.kind} tone={review.kind === "clear" || review.kind === "close" || review.kind === "approve" ? "green" : review.kind === "escalate" || review.kind === "reject" ? "amber" : "gray"} /> <Badge text={review.disposition} tone="green" />
-          <p>{review.note}</p>
-          <small>
-            {review.reviewer_name} {review.author.verified ? "(signed in)" : <Badge text="unverified name" tone="gray" />} / {ist(review.created_at)} / written on the{" "}
-            {snapshotDate(review.snapshot_cutoff)} dataset
-            {review.dataset_id === data.dataset_id ? (review.run_id === runId ? " (this run)" : " (another run of this dataset)") : " (an earlier or later dataset)"}
-            {detail ? ` / run ${shortId(review.run_id, 12)} / bundle ${shortId(review.model_id, 14)}` : ""}
-          </small>
-        </article>
-      ))}
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------- page
-const tabId = (name: Tab) => `tab-${name.replace(" ", "-")}`;
-
-/** What the workflow asks of the reader now, in a line under the header. */
-function WorkflowNote({ data, recorded }: { data: Case; recorded: string | null }) {
+const DECIDED = new Set(["clear", "escalate", "close", "feedback"]);
+/** A callout only for what was just recorded (with the way on to the next case) or for a permission the reader lacks. */
+function HeadNotice({ data, recorded, next }: { data: Case; recorded: string | null; next: { to: string; name: string } | null }) {
   const { me, can } = useSession();
   const w = data.customer.workflow;
   const lines: ReactNode[] = [];
-  if (recorded) lines.push(<span role="status">Recorded ({label(recorded)}).</span>);
+  if (recorded) {
+    lines.push(
+      <span role="status" className="case-recorded">
+        <strong>{RECORDED[recorded] ?? `Recorded: ${label(recorded)}`}.</strong>
+        {DECIDED.has(recorded) && next && (
+          <Link className="button primary" to={next.to}>
+            Next: {next.name} &rarr;
+          </Link>
+        )}
+      </span>,
+    );
+  }
   if (!can("review")) {
     lines.push(
       <>
         Signed in as {me.display_name} ({me.roles.join(", ")}): you can read this case. Notes and decisions need the reviewer or approver role.
       </>,
     );
-  } else if (w.state === "in_review" && openedByMe(w, me)) {
-    lines.push("You opened this case. Clear it or escalate it when you have read the evidence.");
-  }
-  if (w.state === "escalated") {
-    lines.push(
-      <>
-        Escalated to the investigation team.{" "}
-        {can("decide") ? "Record their outcome to close the case." : can("review") ? "Closing an escalated case needs the approver (lead) role." : "A lead records their outcome to close the case."}
-      </>,
-    );
+  } else if (w.state === "escalated" && !can("decide")) {
+    lines.push("Closing an escalated case needs the approver (lead) role.");
   }
   if (!lines.length) return null;
   return (
@@ -1101,14 +168,124 @@ function WorkflowNote({ data, recorded }: { data: Case; recorded: string | null 
   );
 }
 
+// ---------------------------------------------------------------- the customer strip
+function CustomerStrip({ data, open }: { data: Case; open: (tab: Tab) => void }) {
+  const { fallback, run } = useWorkspace();
+  const c = data.customer;
+  const b = c.basket_expectation;
+  const counts = c.support_counts;
+  const requested = b ? b.actual_units : counts.mature_requested_units;
+  const purchased = b ? b.purchased_units : counts.mature_purchased_units;
+  const rate = valueOf(data, "raw_return_rate") ?? rawRate(c);
+  const expected = valueOf(data, "expected_return_rate") ?? (b && purchased ? b.expected_units / purchased : null);
+  const refunded = c.refunded_inr ?? null;
+  const onClaims = c.claim_refunded_inr ?? null;
+  const claimShare = refunded && onClaims !== null ? onClaims / refunded : null;
+  const group = data.community;
+  const scoreName = fallback ? "Return-rate percentile" : "Risk score";
+  const place = c.rank
+    ? `rank ${number(c.rank)}${run?.eligible_count ? ` of ${number(run.eligible_count)}` : ""}`
+    : `${plural(counts.mature_sale_lines, "mature sale line")}: too little history to rank`;
+  // where the queue starts, on the same 0 to 100 scale, when this is the workspace's run and it has a cut
+  const cut = run && run.run_id === data.run_id && !fallback ? run.threshold_score : null;
+  return (
+    <section className="tiles case-strip" aria-label="Customer at a glance">
+      <Tile
+        name={scoreName}
+        help={`${SCORE_HELP} Higher is more unusual among customers seen before. The level follows the rank, not the score alone: Critical and High are the customers in the review queue, which is filled from rank 1 down to the review budget${cut !== null && cut !== undefined ? ` (the line on the bar, a score of ${cut.toFixed(1)} in this dataset)` : ""}, so a high score outside the queue still reads Medium or Low.`}
+        label={`${scoreName} ${c.risk_score === null ? "not available" : c.risk_score.toFixed(1) + " of 100"}${c.tier ? `, ${TIER_LABEL[c.tier]}` : ""}, ${place}. Open Evidence`}
+        value={
+          <>
+            {c.risk_score === null ? "n/a" : c.risk_score.toFixed(1)} {c.risk_score !== null && <span className="unit">/ 100</span>} <TierBadge tier={c.tier} />
+          </>
+        }
+        note={cut !== null && cut !== undefined && c.rank ? `${place} / line: queue starts at ${cut.toFixed(1)}` : place}
+        onClick={() => open("evidence")}
+      >
+        <Meter value={c.risk_score === null ? null : c.risk_score / 100} mark={cut !== null && cut !== undefined ? cut / 100 : null} />
+      </Tile>
+      <Tile
+        name="Return rate"
+        help="Units requested for return over units bought, on mature sale lines. The line is the rate expected from other customers who bought the same products."
+        label={`Return rate ${percent(rate, 0)}, expected ${percent(expected, 0)}. Open Returns`}
+        value={percent(rate, 0)}
+        note={expected === null ? "of units / no expectation yet" : `of units / line: expected ${percent(expected, 0)}`}
+        onClick={() => open("returns")}
+      >
+        <Meter value={rate} mark={expected} tone="accent" />
+      </Tile>
+      <Tile
+        name="Returned of ordered"
+        help="Units requested for return of the units bought, on mature sale lines. Rejected requests count; withdrawn ones do not."
+        label={`Returned ${number(requested)} of ${number(purchased)} units ordered. Open Returns`}
+        value={
+          <>
+            {number(requested)} / {number(purchased)} <span className="unit">units</span>
+          </>
+        }
+        note="on mature sale lines"
+        onClick={() => open("returns")}
+      >
+        <Meter value={purchased ? requested / purchased : null} />
+      </Tile>
+      <Tile
+        name="Refunded"
+        help="Refunds paid on this customer's refunded return lines in the dataset. The bar is the part paid on transaction claims, where no item comes back to inspect. Withdrawn and rejected requests carry no refund."
+        label={`Refunded ${refunded === null ? "not available" : rupees(refunded) || "INR 0"}${onClaims !== null ? `, ${rupees(onClaims) || "INR 0"} of it on claims` : ""}. Open Returns`}
+        value={refunded === null ? "n/a" : rupees(refunded) || "INR 0"}
+        note={onClaims === null ? "on claims: not available" : `on claims: ${rupees(onClaims) || "INR 0"}${claimShare !== null ? ` (${percent(claimShare, 0)})` : ""}, no item back`}
+        onClick={() => open("returns")}
+      >
+        <Meter value={claimShare} />
+      </Tile>
+      <Tile
+        name="Linked accounts"
+        help="Accounts that share two or more identifier types with this one, this customer included. Membership is evidence about a relationship."
+        label={`Linked accounts: ${group ? `${group.size}, ${kindLabel(group.kind)}, ${group.selected_count} in the review queue` : c.community ? `${c.community.size}, ${kindLabel(c.community.kind)}` : "none"}. Open Linked accounts`}
+        value={
+          group || c.community ? (
+            <>
+              {number((group ?? c.community)!.size)} <Badge text={kindLabel((group ?? c.community)!.kind)} tone={(group ?? c.community)!.kind === "ring" ? "amber" : "gray"} />
+            </>
+          ) : (
+            "None"
+          )
+        }
+        note={group ? "orange: in the review queue" : c.community ? "members are not listed for this run" : "no shared identifiers"}
+        onClick={() => open("linked")}
+      >
+        <span className="case-dots" aria-hidden="true">
+          {(group?.members ?? []).slice(0, 14).map((m) => (
+            <span key={m.customer_id} className={"dot" + (m.selected_for_review ? " on" : "")} />
+          ))}
+        </span>
+      </Tile>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- page
 export function CustomerCase() {
   const { runId = "", customerId = "" } = useParams();
-  const { fallback, run, experiment, dataset } = useWorkspace();
+  const { run, experiment, dataset, fallback } = useWorkspace();
   const { can } = useSession();
   const [detail] = useModelDetail();
   const [params, setParams] = useSearchParams();
-  const tab = (TABS as readonly string[]).includes(params.get("tab") ?? "") ? (params.get("tab") as Tab) : "evidence";
-  const openTab = (name: Tab) => setParams(name === "evidence" ? {} : { tab: name }, { replace: true });
+  const asked = params.get("tab") ?? "";
+  const tab: Tab = (TABS as readonly string[]).includes(asked) ? (asked as Tab) : TAB_ALIAS[asked] ?? "evidence";
+  const from = params.get("from");
+  const origin = originOf(from);
+  // "flagged" is the word an older address used for the same filter
+  const checkOnly = params.get("lines") === "check" || params.get("lines") === "flagged";
+  /** The address of a tab of a case, keeping where the reader came from. */
+  const query = (name: Tab, check = false) => {
+    const next: Record<string, string> = {};
+    if (name !== "evidence") next.tab = name;
+    if (check) next.lines = "check";
+    if (from !== null) next.from = from;
+    return next;
+  };
+  const openTab = (name: Tab, check = false) => setParams(query(name, check), { replace: true });
   const state = useLoad(() => api.customerCase(runId, customerId), [runId, customerId]);
   const extras = useLoad(async () => {
     const distribution = await api.scoreDistribution(runId).catch(() => null);
@@ -1119,12 +296,17 @@ export function CustomerCase() {
   }, [runId, experiment?.experiment_id, run?.run_id]);
   const data = state.data;
   const c = data?.customer;
-  // the reader's own open cases, for the pager; read again when this case changes state, because that changes the list
   const reviewer = can("review");
   const workflowState = c?.workflow.state;
+  // with `from`: the list the reader came from, read once, so the pager stays after a decision takes this case out of it
+  const listed = useLoad(() => (origin ? originList(runId, origin, fallback).catch(() => []) : Promise.resolve([])), [runId, from, fallback]);
+  // without it: the reader's own active cases, read again when this case changes state, because that changes the list
   const mine = useLoad(
-    () => (reviewer && workflowState ? allPages((cursor) => api.customers(runId, { review_only: false, mine: true }, cursor, 100), 5).catch(() => []) : Promise.resolve([])),
-    [runId, reviewer, workflowState],
+    () =>
+      !origin && reviewer && workflowState
+        ? allPages((cursor) => api.customers(runId, { review_only: false, mine: true }, cursor, 100), 5).then((items) => items.map((item) => ({ id: item.customer_id, hasCase: true })), () => [])
+        : Promise.resolve([] as Listed[]),
+    [runId, reviewer, workflowState, from],
   );
   const [deciding, setDeciding] = useState(false);
   const [recorded, setRecorded] = useState<string | null>(null);
@@ -1133,23 +315,50 @@ export function CustomerCase() {
     setRecorded(null);
   }, [runId, customerId]);
   const configHash = experiment && run && experiment.selected_model_id === run.model_id ? experiment.config_hash : null;
-  const open = mine.data ?? [];
-  const at = open.findIndex((item) => item.customer_id === customerId);
-  const investigations = `/runs/${runId}/investigations`;
-  const neighbour = (step: number) => (at >= 0 && open[at + step] ? `/runs/${runId}/customers/${open[at + step].customer_id}${tab === "evidence" ? "" : `?tab=${encodeURIComponent(tab)}`}` : null);
+  const list = (origin ? listed.data : mine.data) ?? [];
+  const at = list.findIndex((item) => item.id === customerId);
+  const cases = `/runs/${runId}/customers`;
+  const neighbour = (step: number) => {
+    const item = at >= 0 ? list[at + step] : undefined;
+    if (!item) return null;
+    const search = new URLSearchParams(query(tab)).toString();
+    return { to: `${cases}/${item.id}${search ? `?${search}` : ""}`, name: item.hasCase && data ? caseId(item.id, data.cutoff) : `Customer ${item.id}` };
+  };
   const previous = neighbour(-1);
   const next = neighbour(1);
-  const named = c && data && hasCase(c) ? caseId(customerId, data.cutoff) : null;
+  const back = origin
+    ? { to: origin.query ? `${cases}?${origin.query}` : cases, name: origin.name + (origin.filtered ? " (filtered)" : "") }
+    : at >= 0
+      ? { to: `${cases}?view=mine`, name: "My cases" }
+      : { to: cases, name: "Cases" };
+  const pagerName = origin ? origin.name + (origin.filtered ? " (filtered)" : "") : "My active cases";
+  const named = c && data && isCase(c) ? caseId(customerId, data.cutoff) : null;
+  const contact = c ? [c.contact.region ? label(c.contact.region) : null, c.contact.email, c.contact.phone].filter(Boolean) : [];
+  const done = (kind: string) => {
+    setDeciding(false);
+    setRecorded(kind);
+    state.reload();
+  };
+  const tabKeys = (event: KeyboardEvent) => {
+    // the tabs pattern: Left and Right move between tabs and select the one that gets focus
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
+    const here = TABS.indexOf(tab);
+    const to = event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : (here + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
+    event.preventDefault();
+    openTab(TABS[to]);
+    document.getElementById(tabId(TABS[to]))?.focus();
+  };
+  const counts: Partial<Record<Tab, number>> = data ? { notes: data.reviews.length, returns: data.timeline.filter(isReturn).length } : {};
   return (
-    <>
+    <div className={"case-page" + (deciding ? " deciding" : "")}>
       <div className="case-top">
-        <Link className="button back" to={at >= 0 ? investigations : `/runs/${runId}/customers`}>
-          &larr; Back to {at >= 0 ? "Investigations" : "Risk Queue"}
+        <Link className="button back" to={back.to}>
+          &larr; {back.name}
         </Link>
         {at >= 0 && (
-          <nav className="pager" aria-label="Your open investigations">
+          <nav className="pager" aria-label={`Cases in ${pagerName}`}>
             {previous ? (
-              <Link className="button" to={previous} aria-label="Previous investigation">
+              <Link className="button" to={previous.to} aria-label={`Previous: ${previous.name}`}>
                 &larr;
               </Link>
             ) : (
@@ -1158,10 +367,10 @@ export function CustomerCase() {
               </span>
             )}
             <span>
-              {at + 1} of {open.length} investigations
+              {at + 1} of {number(list.length)} in {pagerName}
             </span>
             {next ? (
-              <Link className="button" to={next} aria-label="Next investigation">
+              <Link className="button" to={next.to} aria-label={`Next: ${next.name}`}>
                 &rarr;
               </Link>
             ) : (
@@ -1173,78 +382,50 @@ export function CustomerCase() {
         )}
       </div>
       <PageTitle
-        title="Investigation Details"
-        help="Observed evidence for a human reviewer; it is not a finding of misconduct."
+        title={named ?? `Customer ${customerId}`}
+        help="Investigation details: observed evidence for a human reviewer; it is not a finding of misconduct."
         crumbs={
           <>
-            <Link to={investigations}>Investigations</Link> / {named ?? customerId}
+            <Link to={back.to}>{origin ? back.name : "Cases"}</Link> / Investigation details
           </>
         }
-        actions={
-          data &&
-          c && (
-            <>
-            {reviewer ? (
-              <button
-                type="button"
-                className={`status state-${c.workflow.state}`}
-                aria-haspopup="dialog"
-                aria-label={`Case status: ${STATE_LABEL[c.workflow.state]}. Record a decision or a note`}
-                onClick={() => setDeciding(true)}
-              >
-                {STATE_LABEL[c.workflow.state]} <span aria-hidden="true">&#9662;</span>
-              </button>
-            ) : (
-              <StateBadge customer={c} compact />
-            )}
-            {can("export") && (
-              <button
-                type="button"
-                onClick={() => {
-                  // a plain-text hand-off for the returns-policy or service team, built from what this page shows
-                  const blob = new Blob([caseSummary(data)], { type: "text/plain;charset=utf-8" });
-                  const link = document.createElement("a");
-                  link.href = URL.createObjectURL(blob);
-                  link.download = `arai-${named ?? c.customer_id}.txt`;
-                  link.click();
-                  URL.revokeObjectURL(link.href);
-                }}
-              >
-                Download case summary
-              </button>
-            )}
-            </>
-          )
-        }
       >
-        {named ? `${named} | Customer ${customerId}` : `Customer ${customerId}`} <CopyId id={customerId} showId={false} />
-        {data ? ` | Data as of ${snapshotDate(data.cutoff)}` : ""}
+        {named ? `Customer ${customerId}` : "No case"} <CopyId id={customerId} showId={false} />
+        {contact.length ? ` / ${contact.join(" / ")}` : c && detail ? " / region, email and phone are not in this dataset" : ""}
+        {data ? ` / Data as of ${snapshotDate(data.cutoff)}` : ""}
       </PageTitle>
       <LoadState state={state} />
       {data && c && (
         <>
-          <WorkflowNote data={data} recorded={recorded} />
-          <ClearedHeader data={data} />
-          {c.earlier_decision && (
-            <Callout>
-              {earlierDecisionNote(c)?.replace(/^./, (x) => x.toUpperCase())}. That decision belongs to that dataset; this dataset's review starts on
-              its own.
-            </Callout>
-          )}
-          <div
-            className="tabs underline"
-            role="tablist"
-            aria-label="Case sections"
-            onKeyDown={(event) => {
-              // the tabs pattern: Left and Right move between tabs and select the one that gets focus
-              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
-              const here = TABS.indexOf(tab);
-              const to = event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : (here + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
-              event.preventDefault();
-              openTab(TABS[to]);
-              document.getElementById(tabId(TABS[to]))?.focus();
-            }}
-          >
+          <div className="case-bar">
+            <Progress data={data} />
+            <div className="case-bar-actions">
+              {reviewer && (
+                <button type="button" className="primary" aria-haspopup="dialog" aria-expanded={deciding} onClick={() => setDeciding(true)}>
+                  {actionLabel(c, can("decide"))}
+                </button>
+              )}
+              {can("export") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    // a plain-text hand-off for the returns-policy or service team, built from what this page shows
+                    const blob = new Blob([caseSummary(data)], { type: "text/plain;charset=utf-8" });
+                    const link = document.createElement("a");
+                    link.href = URL.createObjectURL(blob);
+                    link.download = `arai-${named ?? c.customer_id}.txt`;
+                    link.click();
+                    URL.revokeObjectURL(link.href);
+                  }}
+                >
+                  Download case summary
+                </button>
+              )}
+            </div>
+          </div>
+          <HeadNotice data={data} recorded={recorded} next={next} />
+          <CustomerStrip data={data} open={openTab} />
+          <div className="tabs" role="tablist" aria-label="Investigation details" onKeyDown={tabKeys}>
             {TABS.map((name) => (
               <button
                 key={name}
@@ -1254,123 +435,47 @@ export function CustomerCase() {
                 aria-controls="case-panel"
                 aria-selected={tab === name}
                 tabIndex={tab === name ? 0 : -1}
-                className={tab === name ? "active" : ""}
+                className={tab === name ? "active" : undefined}
                 onClick={() => openTab(name)}
               >
-                <svg className="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {TAB_ICON[name]}
-                </svg>
-                {name}
-                {name === "notes" && data.reviews.length ? ` (${data.reviews.length})` : ""}
+                {TAB_LABEL[name]}
+                {counts[name] !== undefined && <span className="tab-count">{counts[name]}</span>}
               </button>
             ))}
           </div>
           <div id="case-panel" role="tabpanel" aria-labelledby={tabId(tab)}>
             {tab === "evidence" && (
               <>
-                <Kpis
-                  caption="Case at a glance"
-                  items={[
-                    {
-                      name: fallback ? "Return-rate percentile" : "Risk Score",
-                      help: `${SCORE_HELP} Higher is more unusual among customers seen before.`,
-                      value: (
-                        <>
-                          {c.risk_score === null ? "n/a" : c.risk_score.toFixed(1)} {c.risk_score !== null && <span className="unit">/ 100</span>} <TierBadge tier={c.tier} />
-                        </>
-                      ),
-                    },
-                    {
-                      name: "Place in the queue",
-                      value: c.rank ? (
-                        <>
-                          Rank {number(c.rank)} <span className="unit">of {number(run?.eligible_count ?? 0)}</span>
-                        </>
-                      ) : (
-                        "Not ranked"
-                      ),
-                      note:
-                        [c.selected_for_review ? "selected for review" : c.eligibility_status === "eligible" ? "not selected: in the log" : `${c.support_counts.mature_sale_lines} mature sale line(s): too little history to rank`, historyNote(c)]
-                          .filter(Boolean)
-                          .join(" / "),
-                    },
-                    {
-                      name: "Suggested next step",
-                      help: `${c.gate_outcome ? GATE_MEANING[c.gate_outcome] : "No suggestion: this customer is not ranked."} ${GATE_HELP}`,
-                      value: <GateBadge gate={c.gate_outcome} />,
-                    },
-                    {
-                      name: "Refund Amount",
-                      value: c.refunded_inr === null || c.refunded_inr === undefined ? "n/a" : rupees(c.refunded_inr) || "INR 0",
-                      help: "Refunds paid on this customer's refunded return lines in the dataset.",
-                    },
-                  ]}
-                />
-                <div className="grid">
-                  <div>
-                    <Panel title="Primary signals">
-                      <Chips signals={c.primary_signals} />
-                    </Panel>
-                    <Breakdown data={data} />
-                  </div>
-                  <div>
-                    <MemoPanel data={data} />
-                    <Panel title="Case Summary" aside={<StateBadge customer={c} compact />}>
-                      <Row name="Case ID">{named ?? <span className="muted">none: not in this dataset's review queue</span>}</Row>
-                      <Row name="Customer ID">{c.customer_id}</Row>
-                      {(c.contact.region || detail) && <Row name="Region">{c.contact.region ? label(c.contact.region) : "not in this dataset"}</Row>}
-                      <Row name="Status" note={workflowNote(c) ?? undefined}>
-                        <StateBadge customer={c} compact />
-                      </Row>
-                      <Row name="Linked accounts" help="Accounts that share two or more identifier types with this one. Membership is evidence, not guilt.">
-                        {c.community ? `${c.community.size} / ${c.community.kind}` : "none"}
-                      </Row>
-                      <Row name="Units returned" help="Units requested for return on mature sale lines, of the units bought on them.">
-                        {c.support_counts.mature_requested_units} / {c.support_counts.mature_purchased_units}
-                      </Row>
-                      <Row name="Refunds on transaction claims" help="Claims where no item comes back to inspect.">
-                        {c.claim_refunded_inr === null || c.claim_refunded_inr === undefined ? "n/a" : rupees(c.claim_refunded_inr) || "INR 0"}
-                      </Row>
-                      <Row name="Data as of" note={run && detail ? `source ${run.world_id}` : undefined}>
-                        {run ? snapshotDate(run.cutoff) : "n/a"}
-                      </Row>
-                    </Panel>
-                  </div>
-                </div>
                 <div className="grid even">
-                  <ExpectedSummary data={data} onOpenReturns={() => openTab("returns")} />
+                  <Drivers data={data} />
+                  <Patterns data={data} />
+                </div>
+                <LinesToCheck data={data} runId={runId} onSeeLines={() => openTab("returns", true)} />
+                <div className="grid even case-start">
+                  <MemoPanel data={data} />
                   <Wardrobing data={data} />
                 </div>
                 {detail && <Slider data={data} distribution={extras.data?.distribution ?? null} curves={extras.data?.curves ?? null} />}
-
                 <p className="small manifest" hidden={!detail}>
-                  Run {run?.run_id ?? runId} / bundle {run?.model_id ?? ""}
+                  Run {run?.run_id ?? runId} / bundle {run?.model_id ?? ""} / source {data.world_id}
                   {configHash ? ` / config ${configHash.slice(0, 16)}` : ""}
                   {dataset ? ` / dataset ${dataset.manifest_hash.slice(0, 16)}` : ""}
                   {data.memo.generated_at ? ` / memo ${ist(data.memo.generated_at)}` : ""}
                 </p>
               </>
             )}
-            {tab === "returns" && <Returns data={data} runId={runId} />}
-            {tab === "linked accounts" && <Linked data={data} runId={runId} />}
-            {tab === "history" && <History data={data} />}
-            {tab === "notes" && <Notes data={data} runId={runId} onAdd={reviewer ? () => setDeciding(true) : undefined} />}
+            {tab === "linked" && <LinkedTab data={data} runId={runId} />}
+            {tab === "history" && <HistoryTab data={data} />}
+            {tab === "notes" && <NotesTab data={data} runId={runId} form={reviewer ? <NoteForm data={data} runId={runId} onDone={done} /> : undefined} />}
+            {tab === "returns" && <ReturnsTab data={data} runId={runId} checkOnly={checkOnly} onFilter={(on) => openTab("returns", on)} />}
           </div>
           {deciding && (
-            <Dialog title={`Decision: ${named ?? c.customer_id}`} onClose={() => setDeciding(false)}>
-              <Decision
-                data={data}
-                runId={runId}
-                onDone={(kind) => {
-                  setDeciding(false);
-                  setRecorded(kind);
-                  state.reload();
-                }}
-              />
-            </Dialog>
+            <SidePanel title={`Decision: ${named ?? c.customer_id}`} onClose={() => setDeciding(false)}>
+              <Decision data={data} runId={runId} onDone={done} />
+            </SidePanel>
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

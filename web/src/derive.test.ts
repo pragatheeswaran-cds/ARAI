@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Customer, Run, Style } from "./api";
-import { caseId, clearedHeavyReturner, hasCase,earlierDecisionNote, groupByCommunity, headlinePair, historyNote, latestSnapshotRun, mayHaveCurves, snapshotChoices, snapshotDate, stepper, thresholdFor } from "./derive";
+import { plural } from "./components/ui";
+import { STATE_LABEL, notificationLine, caseId, clearedHeavyReturner, hasCase,earlierDecisionNote, groupByCommunity, headlinePair, historyNote, latestSnapshotRun, mayHaveCurves, snapshotChoices, snapshotDate, stepper, thresholdFor } from "./derive";
 
 const run = (over: Partial<Run>): Run =>
   ({
@@ -103,7 +104,7 @@ describe("contract 1.14.0 helpers", () => {
     expect(text).toContain("Requested 12 of 29 mature units; expected 5.7 (normal band 1.5 to 10.0)");
     expect(text).toContain("Refunds paid INR 12,345, of which INR 2,000 on transaction claims");
     expect(text).toContain("withdrawn (not counted)");
-    expect(text).toContain("Linked accounts: ring of 3 (W1-LX)");
+    expect(text).toContain("Linked accounts: coordinated group of 3 (W1-LX)");
     expect(text).toContain("Analyst rules that would have fired: Return rate at or above the 90th percentile\n");
     expect(text).toContain("Asha (open, needs investigation): Checked the timing.");
     expect(text).not.toContain("purchase");
@@ -181,5 +182,29 @@ describe("evaluation curves are asked for only where they can exist", () => {
     expect(mayHaveCurves({ demo_seeds: [] }, "W3301")).toBe(true);
     expect(mayHaveCurves(null, "W5401")).toBe(false);
     expect(mayHaveCurves({ demo_seeds: [5401] }, null)).toBe(false);
+  });
+});
+
+describe("the words of the shell", () => {
+  it("calls a case nobody has started 'Not started'", () => {
+    expect(STATE_LABEL.new).toBe("Not started");
+  });
+  it("writes a count with its noun in the right number, never '(s)'", () => {
+    expect(plural(1, "case")).toBe("1 case");
+    expect(plural(3, "case")).toBe("3 cases");
+    expect(plural(0, "case")).toBe("0 cases");
+    expect(plural(2, "match", "matches")).toBe("2 matches");
+    expect(plural(1200, "line")).toBe("1,200 lines");
+  });
+  it("leads a notification about a case with its case id and keeps who acted", () => {
+    const line = notificationLine({ kind: "case_escalated", run_id: "run-1", customer_id: "W1-C03245", text: "Arjun Mehta escalated a case; it awaits an outcome" }, [run({})]);
+    expect(line).toEqual({ caseId: "CASE-260909-03245", text: "Arjun Mehta escalated a case; it awaits an outcome" });
+    // the run is not among those loaded: the customer's number alone, never a made-up date
+    expect(notificationLine({ kind: "case_closed", run_id: "gone", customer_id: "W1-C03245", text: "A case was closed" }, [run({})]).caseId).toBe("CASE-03245");
+  });
+  it("writes a scored run from the run itself, and leaves the server's sentence when the run is not known", () => {
+    const item = { kind: "run_scored" as const, run_id: "run-1", customer_id: null, text: "A run was scored: world W1, snapshot 2026-09-09" };
+    expect(notificationLine(item, [run({})])).toEqual({ caseId: null, text: "Data scored: source W1, data as of 09 Sept 2026" });
+    expect(notificationLine(item, [])).toEqual({ caseId: null, text: item.text });
   });
 });

@@ -1,15 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
-import { API, ApiError, SIGNED_OUT_EVENT, allPages, api, setCsrfToken, type Dataset, type ExperimentSummary, type Health, type Me, type NotificationList, type Run } from "./api";
-import { ErrorBox, ModelDetailToggle, PageTitle, ist, number, shortId, useLoad, useModelDetail } from "./components/ui";
-import { datasetName, latestSnapshotRun, snapshotChoices } from "./derive";
+import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from "react-router-dom";
+import { API, ApiError, CASES_CHANGED_EVENT, SIGNED_OUT_EVENT, allPages, api, setCsrfToken, type Dataset, type ExperimentSummary, type Health, type Me, type NotificationList, type Run } from "./api";
+import { ErrorBox, Info, ModelDetailToggle, PageTitle, ist, number, shortId, useLoad, useModelDetail } from "./components/ui";
+import { datasetName, latestSnapshotRun, notificationLine, snapshotChoices } from "./derive";
 import { logger } from "./log";
 import { CustomerCase } from "./pages/CustomerCase";
-import { CustomerProfile, CustomerSearch } from "./pages/CustomerProfile";
-import { AuditLog, Investigations, NetworkGraph, Profile } from "./pages/Workspace";
+import { AuditLog, Profile } from "./pages/Workspace";
 import { ChangePassword, PasswordSignIn } from "./pages/Account";
 import { SignInFrame } from "./components/SignInFrame";
-import { CustomerQueue } from "./pages/CustomerQueue";
+import { Cases } from "./pages/Cases";
 import { Datasets } from "./pages/Datasets";
 import { Evaluation } from "./pages/Evaluation";
 import { Overview } from "./pages/Overview";
@@ -144,8 +143,9 @@ function RunStrip({ run, dataset }: { run: Run; dataset: Dataset | null }) {
         {run.review_budget !== null && <span className="muted"> of {number(run.review_budget)} budget</span>}
       </span>
       {run.threshold_score !== null && (
-        <span title="The reference percentile of the last customer inside the budget; the queue is everyone at or above it">
+        <span>
           Queue threshold <strong>{run.threshold_score.toFixed(1)}</strong>
+          <Info text="The reference percentile of the last customer inside the budget; the queue is everyone at or above it" />
         </span>
       )}
       <span>
@@ -215,6 +215,7 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
 function Notifications() {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<NotificationList | null>(null);
+  const { runs } = useWorkspace();
   const location = useLocation();
   useEffect(() => {
     let live = true;
@@ -246,12 +247,18 @@ function Notifications() {
             <p className="muted">Nothing in the last thirty days.</p>
           ) : (
             <ul>
-              {list.items.slice(0, 12).map((item) => (
-                <li key={item.kind + item.id} className={item.unread ? "unread" : undefined}>
-                  <NavLink to={item.customer_id ? `/runs/${item.run_id}/customers/${item.customer_id}` : `/runs/${item.run_id}/customers`}>{item.text}</NavLink>
-                  <small>{ist(item.at)}</small>
-                </li>
-              ))}
+              {list.items.slice(0, 12).map((item) => {
+                const line = notificationLine(item, runs);
+                return (
+                  <li key={item.kind + item.id} className={item.unread ? "unread" : undefined}>
+                    <NavLink to={item.customer_id ? `/runs/${item.run_id}/customers/${item.customer_id}` : `/runs/${item.run_id}/customers`}>
+                      {line.caseId && <span className="id">{line.caseId}: </span>}
+                      {line.text}
+                    </NavLink>
+                    <small>{ist(item.at)}</small>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -260,21 +267,24 @@ function Notifications() {
   );
 }
 
-/** Who is signed in, their roles and Sign out, at the right of the top bar. */
+/** Who is signed in, their roles, the way to their profile and Sign out, at the foot of the sidebar. */
 function SignedIn() {
   const { me, signOut } = useSession();
   return (
-    <div className="signedin small" aria-label="Signed in">
-      <Notifications />
-      <NavLink to="/profile" className="profile-link" aria-label="Profile">
-        <Icon name="user" />
-      </NavLink>
-      <span>
-        Signed in as <strong>{me.display_name}</strong> <span className="muted">({me.roles.join(", ")})</span>
-      </span>
-      <button type="button" className="quiet" onClick={signOut}>
-        Sign out
-      </button>
+    <div className="side-user" aria-label="Signed in">
+      <div>
+        Signed in as <strong>{me.display_name}</strong>
+        <br />
+        <span className="muted">{me.roles.join(", ")}</span>
+      </div>
+      <div className="row">
+        <NavLink to="/profile" className="button">
+          Profile
+        </NavLink>
+        <button type="button" onClick={signOut}>
+          Sign out
+        </button>
+      </div>
     </div>
   );
 }
@@ -283,13 +293,15 @@ function SignedIn() {
 function RunContext({ run, modelLabel }: { run: Run; modelLabel: string }) {
   const [detail] = useModelDetail();
   return (
-    <>
-      <strong>{detail ? `Run ${shortId(run.run_id, 12)} / ${modelLabel}` : `Data as of ${ist(run.cutoff, false)}`}</strong>
-      <br />
-      {detail ? `Bundle ${shortId(run.model_id, 14)} / Cutoff ${ist(run.cutoff)}` : `Cutoff ${ist(run.cutoff)}`}
-      <br />
+    <span className="rowline">
+      {detail && (
+        <span className="nowrap">
+          Run {shortId(run.run_id, 12)} / {modelLabel}
+          <Info text={`Bundle ${run.model_id} / Cutoff ${ist(run.cutoff)}`} />
+        </span>
+      )}
       <ModelDetailToggle />
-    </>
+    </span>
   );
 }
 
@@ -331,6 +343,31 @@ export function fallbackReason(health: Health | null, experiment: ExperimentSumm
   return "A model was selected on validation but its final test has not been run, so it is not promoted." + tail;
 }
 
+/** How many cases the signed-in person has open in this run, for the sidebar. Asked again when the page changes, so a
+ *  decision just made shows; a failure shows no number rather than a wrong one. */
+function useMyOpenCases(runId: string | undefined): number | null {
+  const location = useLocation();
+  const [count, setCount] = useState<number | null>(null);
+  const [changes, setChanges] = useState(0);
+  useEffect(() => {
+    const changed = () => setChanges((value) => value + 1);
+    window.addEventListener(CASES_CHANGED_EVENT, changed);
+    return () => window.removeEventListener(CASES_CHANGED_EVENT, changed);
+  }, []);
+  useEffect(() => {
+    if (!runId) return setCount(null);
+    let live = true;
+    allPages((cursor) => api.customers(runId, { mine: true, review_only: false }, cursor, 100), 3).then(
+      (items) => live && setCount(items.length),
+      () => live && setCount(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [runId, location.pathname, changes]);
+  return count;
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const { run, dataset, health, experiment } = useWorkspace();
   const { can } = useSession();
@@ -341,91 +378,106 @@ function Shell({ children }: { children: ReactNode }) {
   const reason = fallbackReason(health, experiment);
   const runLink = (suffix: string) => (run ? `/runs/${run.run_id}/${suffix}` : "/datasets");
   const modelLabel = !run ? "No scored run" : run.model_kind === "baseline_fallback" ? "Return-rate baseline" : `Model (${run.model_kind})`;
+  const mine = useMyOpenCases(run?.run_id);
   return (
-    <>
-      <div className="topbar">
-        <div className="topbar-brand">
+    <div className="shell">
+      <a
+        className="skip"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault(); // the address keeps its page: focus moves, nothing navigates
+          document.getElementById("main")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <aside className="side">
+        <div className="side-brand">
           <Icon name="box" />
-          Adaptive Return Abuse Intelligence
-        </div>
-        <SignedIn />
-      </div>
-      <div className="shell">
-        <aside>
-          <nav aria-label="Main">
-            <NavLink to="/overview">
-              <Icon name="home" />
-              Dashboard
-            </NavLink>
-            <NavLink to={runLink("customers")}>
-              <Icon name="queue" />
-              Risk Queue
-            </NavLink>
-            <NavLink to={runLink("investigations")}>
-              <Icon name="search" />
-              Investigations
-            </NavLink>
-            <NavLink to={runLink("profiles")}>
-              <Icon name="people" />
-              Customers
-            </NavLink>
-            <NavLink to={runLink("network")}>
-              <Icon name="network" />
-              Network Graph
-            </NavLink>
-            <NavLink to={runLink("styles")}>
-              <Icon name="box" />
-              Products / SKU
-            </NavLink>
-            <NavLink to={experiment ? `/experiments/${experiment.experiment_id}` : "/experiments/none"}>
-              <Icon name="chart" />
-              Analytics
-            </NavLink>
-            <NavLink to="/datasets">
-              <Icon name="gear" />
-              Configuration
-            </NavLink>
-            <NavLink to="/audit">
-              <Icon name="file" />
-              Audit Log
-            </NavLink>
-            {can("administer") && (
-              <NavLink to="/admin/people">
-                <Icon name="people" />
-                People &amp; access
-              </NavLink>
-            )}
-          </nav>
-          <div className="footnote">
-            Indian apparel / INR
+          <div>
+            ARAI
+            <small>Return review</small>
           </div>
-        </aside>
-        <div className="workspace">
-          <header>
-            <div>
-              <div className="small">Returns analyst workspace</div>
-              {run ? <SnapshotSwitcher run={run} /> : <strong>No scored run selected</strong>}
-            </div>
-            <div className="small context" aria-label="Run context">
-              {run ? <RunContext run={run} modelLabel={modelLabel} /> : <strong>Register a dataset and score it to begin</strong>}
-            </div>
-          </header>
-          {run && <RunStrip run={run} dataset={dataset} />}
-          {reason && (
-            <div className="banner" role="status">
-              {reason}
-            </div>
-          )}
-          <main id="main" tabIndex={-1}>
-            {children}
-          </main>
-          <footer className="bottom">
-            Investigation signals are not proof of misconduct. Every note and decision is recorded under the signed-in reviewer.
-          </footer>
         </div>
+        <nav aria-label="Main">
+          <NavLink to="/overview">
+            <Icon name="home" />
+            Dashboard
+          </NavLink>
+          <NavLink to={runLink("customers")}>
+            <Icon name="queue" />
+            Cases
+            {mine !== null && mine > 0 && (
+              <span className="nav-count">
+                {mine} mine<span className="sr-only">: my active cases</span>
+              </span>
+            )}
+          </NavLink>
+          <NavLink to={runLink("styles")}>
+            <Icon name="box" />
+            Products / SKU
+          </NavLink>
+          <NavLink to={experiment ? `/experiments/${experiment.experiment_id}` : "/experiments/none"}>
+            <Icon name="chart" />
+            Analytics
+          </NavLink>
+          <NavLink to="/datasets">
+            <Icon name="gear" />
+            Datasets
+          </NavLink>
+          <NavLink to="/audit">
+            <Icon name="file" />
+            Audit log
+          </NavLink>
+          {can("administer") && (
+            <NavLink to="/admin/people">
+              <Icon name="people" />
+              People &amp; access
+            </NavLink>
+          )}
+        </nav>
+        <SignedIn />
+        <div className="footnote">Indian apparel / INR</div>
+      </aside>
+      <div className="workspace">
+        <div className="workbar">
+          <div className="workbar-left">
+            {run ? <SnapshotSwitcher run={run} /> : <strong>Upload a dataset and score it to begin</strong>}
+            {run && <RunStrip run={run} dataset={dataset} />}
+          </div>
+          <div className="workbar-right">
+            {run && (
+              <div className="context" aria-label="Run context">
+                <RunContext run={run} modelLabel={modelLabel} />
+              </div>
+            )}
+            <Notifications />
+          </div>
+        </div>
+        {reason && (
+          <div className="banner" role="status">
+            {reason}
+          </div>
+        )}
+        <main id="main" tabIndex={-1}>
+          {children}
+        </main>
+        <footer className="bottom">Investigation signals are not proof of misconduct. Every note and decision is recorded under the signed-in reviewer.</footer>
       </div>
-    </>
+    </div>
   );
+}
+
+/** The addresses of the pages that became views of Cases or tabs of a case: old links and bookmarks still arrive. */
+function ToCases({ view }: { view: string }) {
+  const { runId = "" } = useParams();
+  const params = new URLSearchParams(useLocation().search); // an old link to one group or one search keeps what it asked for
+  params.set("view", view);
+  return <Navigate to={`/runs/${runId}/customers?${params}`} replace />;
+}
+function ToCase() {
+  const { runId = "", customerId = "" } = useParams();
+  return <Navigate to={`/runs/${runId}/customers/${customerId}`} replace />;
 }
 
 export default function App() {
@@ -567,12 +619,12 @@ function Workbench() {
           <Route path="/" element={<Navigate to="/overview" replace />} />
           <Route path="/overview" element={<Overview />} />
           <Route path="/datasets" element={<Datasets />} />
-          <Route path="/runs/:runId/customers" element={<CustomerQueue />} />
+          <Route path="/runs/:runId/customers" element={<Cases />} />
           <Route path="/runs/:runId/customers/:customerId" element={<CustomerCase />} />
-          <Route path="/runs/:runId/investigations" element={<Investigations />} />
-          <Route path="/runs/:runId/profiles" element={<CustomerSearch />} />
-          <Route path="/runs/:runId/profiles/:customerId" element={<CustomerProfile />} />
-          <Route path="/runs/:runId/network" element={<NetworkGraph />} />
+          <Route path="/runs/:runId/investigations" element={<ToCases view="mine" />} />
+          <Route path="/runs/:runId/profiles" element={<ToCases view="all" />} />
+          <Route path="/runs/:runId/profiles/:customerId" element={<ToCase />} />
+          <Route path="/runs/:runId/network" element={<ToCases view="groups" />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/runs/:runId/styles" element={<StyleQueue />} />
@@ -585,7 +637,7 @@ function Workbench() {
               <>
                 <PageTitle title="Unknown page">There is nothing at this address.</PageTitle>
                 <div className="empty">
-                  <NavLink to="/overview">Go to the overview</NavLink>
+                  <NavLink to="/overview">Go to the Dashboard</NavLink>
                 </div>
               </>
             }
