@@ -118,7 +118,7 @@ points serving at the new bundle only after the report is written.
 ### Tests
 
 ```
-uv run pytest                              # 237 tests, including the whole offline pipeline on small worlds; PostgreSQL starts itself
+uv run pytest                              # about 250 tests (253 on 26 Nov 2026), including the whole offline pipeline on small worlds; PostgreSQL starts itself
 cd web && npm test                         # front-end unit tests
 uv run python tests/e2e/walkthrough.py     # browser walkthrough against a running `arai local` (updated to the new navigation on 2026-12-17, not run since)
 uvx ruff@0.16.8 check src tests scripts    # lint (rules in pyproject.toml)

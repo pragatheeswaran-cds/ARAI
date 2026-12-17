@@ -17,8 +17,8 @@ page with its tabs, Products / SKU, Analytics, Datasets; Level and Next step for
 group for a ring on screen; Customer-driven for a style's reading; Not started, In Review, Escalated, Closed for a
 case. Slide 12 (`workflow`) and the closing notes now tell the workflow of decision AM-76 (a reviewer clears or
 escalates, a lead closes an escalated case) in place of the two-person approval they showed before. The layout,
-order and numbers of the slides are unchanged, and `deck.json` needed no change. The hosted page has to be
-republished from these files to show the revision.
+order and numbers of the slides are unchanged, and `deck.json` needed no change. The hosted page was
+updated from these files on 17 Dec 2026.
 
 The deck is presented from the hosted page (Claude Artifacts, "ARAI Demo Deck"), which also exports it as
 PowerPoint or PDF. These files are the source of that page, kept here so the deck is versioned with the script.

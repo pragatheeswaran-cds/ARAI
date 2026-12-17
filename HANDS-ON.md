@@ -283,8 +283,8 @@ back. Stop the instance with Ctrl+C in terminal 1 (RUNBOOK 2.1 and 2.4).
 ## 15. Check everything
 
 ```powershell
-uv run --no-sync pytest -q                                    # "237 passed", about 10 minutes
-cd web; npm test; npx tsc --noEmit; cd ..                     # "30 passed"
+uv run --no-sync pytest -q                                    # all passed, about 10 minutes (253 on 26 Nov 2026; not re-run since)
+cd web; npm test; npx tsc --noEmit; cd ..                     # "153 passed" (17 Dec 2026)
 uvx ruff@0.16.8 check src tests scripts                       # "All checks passed!"
 uv run --no-sync python tests\e2e\walkthrough.py              # with the instance up: "N of N checks passed"
 ```
