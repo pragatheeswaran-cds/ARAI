@@ -4,11 +4,11 @@ import type { Customer, Dataset, ExperimentSummary, GateOutcome, Run, Style, Tie
 import { ist, shortId } from "./components/ui";
 
 /** The dataset as the run strip names it: world and purpose. */
-export const datasetName = (run: Run, dataset?: Dataset | null) => (dataset ? `${run.world_id} · ${dataset.purpose.replaceAll("_", " ")}` : run.world_id);
+export const datasetName = (run: Run, _dataset?: Dataset | null) => run.world_id;
 
 /** The eight real stages of a run, as the stepper groups them. There is no second pass. */
 export const STEPPER = [
-  { name: "ingest", stages: ["validate"], title: "Ingest", detail: "Load and validate the snapshot" },
+  { name: "ingest", stages: ["validate"], title: "Ingest", detail: "Load and validate the dataset" },
   { name: "features", stages: ["features", "eligibility"], title: "Features", detail: "Features, relationship graph, eligibility" },
   { name: "detection", stages: ["scoring"], title: "Detection", detail: "Frozen model, reference percentile, rank, review set" },
   { name: "investigation", stages: ["evidence", "publish"], title: "Investigation", detail: "Evidence, communities, attribution, publish" },
@@ -189,9 +189,9 @@ export function caseSummary(data: CaseLike): string {
   const w = c.workflow;
   const lines = [
     "ARAI case hand-off",
-    `${hasCase(c) ? `Case ${caseId(c.customer_id, data.cutoff)}` : "No case (not in the review queue)"} / snapshot ${snapshotDate(data.cutoff)}`,
-    `Customer ${c.customer_id} / world ${data.world_id} / run ${data.run_id} / model ${data.model_id}`,
-    "Observed evidence for a human reviewer. It is not a finding of misconduct. Synthetic data only.",
+    `${hasCase(c) ? `Case ${caseId(c.customer_id, data.cutoff)}` : "No case (not in the review queue)"} / dataset ${snapshotDate(data.cutoff)}`,
+    `Customer ${c.customer_id} / source ${data.world_id} / run ${data.run_id} / model ${data.model_id}`,
+    "Observed evidence for a human reviewer. It is not a finding of misconduct.",
     "",
     c.rank
       ? `Score ${c.risk_score?.toFixed(2)} (a percentile against the training scores, not a probability) / rank ${c.rank} / tier ${words(c.tier)} / recommendation ${words(c.gate_outcome)}`
@@ -226,9 +226,9 @@ export function snapshotDate(cutoff: string | null | undefined): string {
 
 export const HISTORY_LABEL: Record<"all" | "new_in_queue" | "repeat_in_queue" | "decided_before", string> = {
   all: "Any",
-  new_in_queue: "New to the queue since the previous snapshot",
-  repeat_in_queue: "Also in the previous snapshot's queue",
-  decided_before: "Decided on an earlier snapshot",
+  new_in_queue: "New to the queue since the previous dataset",
+  repeat_in_queue: "Also in the previous dataset's queue",
+  decided_before: "Decided on an earlier dataset",
 };
 
 type HistoryLike = Pick<Customer, "selected_for_review" | "previous" | "earlier_decision">;
@@ -249,7 +249,7 @@ export function historyNote(customer: HistoryLike): string | null {
 export function earlierDecisionNote(customer: HistoryLike): string | null {
   const decision = customer.earlier_decision;
   if (!decision) return null;
-  return `${OUTCOME_LABEL[decision.outcome]} on the ${snapshotDate(decision.cutoff)} snapshot by ${decision.decided_by}`;
+  return `${OUTCOME_LABEL[decision.outcome]} on the ${snapshotDate(decision.cutoff)} dataset by ${decision.decided_by}`;
 }
 
 /** The newest succeeded run of the latest snapshot: the workspace opens there, whatever order snapshots were scored in. */
@@ -266,15 +266,18 @@ export function latestSnapshotRun<T extends Pick<Run, "status" | "cutoff">>(runs
  *  being viewed stays in the list, named by its run, even when a newer run of its snapshot exists. */
 export function snapshotChoices<T extends Pick<Run, "run_id" | "status" | "cutoff" | "world_id">>(runs: T[], current?: string | null): { run: T; label: string }[] {
   const newest = new Map<string, T>();
-  for (const run of runs) {           // newest first, so the first run of a snapshot is its newest
+  for (const run of runs) {           // newest first, so the first run of a dataset is its newest
     if (run.status !== "succeeded") continue;
     const key = `${run.world_id}|${run.cutoff}`;
     if (!newest.has(key)) newest.set(key, run);
   }
-  const choices = [...newest.values()].map((run) => ({ run, label: `${run.world_id} / ${snapshotDate(run.cutoff)}` }));
+  // the source is named only when there is more than one to tell apart; otherwise a choice is its date
+  const several = new Set(runs.filter((run) => run.status === "succeeded").map((run) => run.world_id)).size > 1;
+  const name = (run: T) => (several ? `${run.world_id} / ` : "") + snapshotDate(run.cutoff);
+  const choices = [...newest.values()].map((run) => ({ run, label: name(run) }));
   const viewed = runs.find((run) => run.run_id === current && run.status === "succeeded");
   if (viewed && !choices.some((choice) => choice.run.run_id === viewed.run_id)) {
-    choices.push({ run: viewed, label: `${viewed.world_id} / ${snapshotDate(viewed.cutoff)} / earlier run ${shortId(viewed.run_id, 12)}` });
+    choices.push({ run: viewed, label: `${name(viewed)} / earlier run ${shortId(viewed.run_id, 12)}` });
   }
   return choices.sort(
     (a, b) => a.run.world_id.localeCompare(b.run.world_id) || new Date(b.run.cutoff).getTime() - new Date(a.run.cutoff).getTime(),

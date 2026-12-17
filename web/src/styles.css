@@ -479,3 +479,22 @@ nav.crumbs a { display: inline; padding: 0; margin: 0; font-size: inherit; text-
 nav.crumbs a:hover { background: none; color: var(--ink); }
 nav.pager a { margin-bottom: 0; white-space: nowrap; }
 nav.pager a:hover { background: var(--hover); }
+
+/* Help kept off the page: an "i" beside a title, a figure or a row, and the bubble it opens (components/ui.tsx, Info). */
+.titled { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.heading .titled { margin-bottom: 6px; }
+.heading .titled h1 { margin-bottom: 0; }
+.panel-head .titled { margin-bottom: 12px; }
+.panel-head .titled h2 { margin-bottom: 0; }
+button.info {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; min-width: 0; min-height: 0;
+  padding: 0; margin: 0 0 0 6px; border: 1px solid #b6bcc8; border-radius: 50%; background: transparent; color: var(--muted);
+  font: italic 600 11px/1 Georgia, "Times New Roman", serif; cursor: help; vertical-align: middle;
+}
+button.info:hover, button.info:focus-visible { background: #e9eef8; border-color: #4a63a8; color: #2a4370; }
+.info-tip {
+  position: fixed; z-index: 60; width: max-content; max-width: min(344px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 8px;
+  background: #1f2937; color: #fff; font: 400 12.5px/1.55 system-ui, "Segoe UI", sans-serif; letter-spacing: 0; text-align: left;
+  text-transform: none; white-space: normal; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); pointer-events: none;
+}
+@media print { button.info, .info-tip { display: none; } }

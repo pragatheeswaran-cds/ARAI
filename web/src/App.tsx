@@ -27,7 +27,7 @@ type Workspace = {
   fallback: boolean;
   reload: () => void;
   reloading: boolean; // a reload is under way: pollers wait for it instead of stacking another
-  choose: (runId: string) => void; // the snapshot switcher: the run the pages without a run in their address show
+  choose: (runId: string) => void; // the dataset switcher: the run the pages without a run in their address show
 };
 
 const WorkspaceContext = createContext<Workspace>({
@@ -90,7 +90,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   };
   return (
     <SignInFrame>
-      <PageTitle title="Sign in">Every note and decision is recorded under the person who signed in.</PageTitle>
+      <PageTitle title="Sign in" />
       {refused && (
         <p className="error" role="alert">
           {signInMessage(refused)}
@@ -104,7 +104,6 @@ function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
         <PasswordSignIn onSignedIn={onSignedIn} />
       ) : sso ? (
         <>
-          <p className="small">Sign in with your organisation account. Your roles come from your Keycloak groups.</p>
           <p>
             <a className="button primary" href={`${API}/auth/login?return_to=${encodeURIComponent(returnTo)}`}>
               Sign in with Keycloak
@@ -113,7 +112,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
         </>
       ) : (
         <>
-          <p className="small">Development login: choose who you are. Single sign-on through Keycloak replaces this list on a shared deployment.</p>
+          <p className="small">Development login: choose who you are.</p>
           <div className="signin-users">
             {(users.data?.users ?? []).map((user) => (
               <button key={user.display_name} type="button" className="primary" disabled={busy !== null} onClick={() => signIn(user.display_name)}>
@@ -135,7 +134,7 @@ function RunStrip({ run, dataset }: { run: Run; dataset: Dataset | null }) {
   return (
     <div className="runstrip" aria-label="Run strip">
       <span>
-        Dataset <strong>{datasetName(run, dataset)}</strong>
+        Source <strong>{datasetName(run, dataset)}</strong>
       </span>
       <span>
         Customers scored <strong>{number(run.eligible_count)}</strong> <span className="muted">(+{number(run.excluded_count)} unranked)</span>
@@ -285,7 +284,7 @@ function RunContext({ run, modelLabel }: { run: Run; modelLabel: string }) {
   const [detail] = useModelDetail();
   return (
     <>
-      <strong>{detail ? `Run ${shortId(run.run_id, 12)} / ${modelLabel}` : `Snapshot of ${ist(run.cutoff, false)}`}</strong>
+      <strong>{detail ? `Run ${shortId(run.run_id, 12)} / ${modelLabel}` : `Data as of ${ist(run.cutoff, false)}`}</strong>
       <br />
       {detail ? `Bundle ${shortId(run.model_id, 14)} / Cutoff ${ist(run.cutoff)}` : `Cutoff ${ist(run.cutoff)}`}
       <br />
@@ -308,8 +307,8 @@ function SnapshotSwitcher({ run }: { run: Run }) {
   };
   return (
     <label className="switcher small">
-      Snapshot
-      <select value={run.run_id} onChange={(e) => change(e.target.value)} aria-label="Snapshot shown">
+      Data as of
+      <select value={run.run_id} onChange={(e) => change(e.target.value)} aria-label="Data shown">
         {choices.map((choice) => (
           <option key={choice.run.run_id} value={choice.run.run_id}>
             {choice.label}
@@ -344,7 +343,6 @@ function Shell({ children }: { children: ReactNode }) {
   const modelLabel = !run ? "No scored run" : run.model_kind === "baseline_fallback" ? "Return-rate baseline" : `Model (${run.model_kind})`;
   return (
     <>
-      <div className="strip">SYNTHETIC DATA ONLY / Simulated customers and returns / No real person or production accuracy claim</div>
       <div className="topbar">
         <div className="topbar-brand">
           <Icon name="box" />
@@ -400,18 +398,13 @@ function Shell({ children }: { children: ReactNode }) {
           </nav>
           <div className="footnote">
             Indian apparel / INR
-            <br />
-            Human investigation support
-            <br />
-            Signals are not proof of misconduct
           </div>
         </aside>
         <div className="workspace">
           <header>
             <div>
               <div className="small">Returns analyst workspace</div>
-              <strong>{run ? `World ${run.world_id}` : "No scored run selected"}</strong>
-              {run && <SnapshotSwitcher run={run} />}
+              {run ? <SnapshotSwitcher run={run} /> : <strong>No scored run selected</strong>}
             </div>
             <div className="small context" aria-label="Run context">
               {run ? <RunContext run={run} modelLabel={modelLabel} /> : <strong>Register a dataset and score it to begin</strong>}
@@ -427,9 +420,7 @@ function Shell({ children }: { children: ReactNode }) {
             {children}
           </main>
           <footer className="bottom">
-            Investigation signals are not proof of misconduct. Synthetic data only; no production accuracy claim.
-            <br />
-            Every note and decision is recorded under the signed-in reviewer. This instance uses the development login.
+            Investigation signals are not proof of misconduct. Every note and decision is recorded under the signed-in reviewer.
           </footer>
         </div>
       </div>
@@ -496,7 +487,7 @@ export default function App() {
     return (
       <SignInFrame>
         <PageTitle title="Choose your password">
-          Signed in as {me.display_name}. The password you signed in with was given to you; choose your own before you continue.
+          Signed in as {me.display_name}. Choose your own password to continue.
         </PageTitle>
         <ChangePassword forced onChanged={() => void refresh()} />
         <p>

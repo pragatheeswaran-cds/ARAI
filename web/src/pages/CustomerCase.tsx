@@ -4,7 +4,7 @@ import { ApiError, allPages, api, newKey, type Case, type Community, type Curves
 import { useSession, useWorkspace } from "../App";
 import { Chips, GateBadge, SCORE_HELP, StateBadge, TierBadge, workflowNote } from "../components/CustomerTable";
 
-import { Badge, Callout, CopyId, ErrorBox, Kpis, LoadState, PageTitle, Panel, Row, ist, label, number, percent, rupees, shortId, useLoad, useModelDetail } from "../components/ui";
+import { Badge, Callout, CopyId, ErrorBox, Info, Kpis, LoadState, PageTitle, Panel, Row, ist, label, number, percent, rupees, shortId, useLoad, useModelDetail } from "../components/ui";
 import { CLEARED_REASON, GATE_HELP, GATE_LABEL, GATE_MEANING, OUTCOME_LABEL, STATE_LABEL, TIER_LABEL, VERDICT, caseId, caseSummary, clearedHeavyReturner, earlierDecisionNote, hasCase, historyNote, mayHaveCurves, notObserved, rawRate, snapshotDate } from "../derive";
 
 /** A family counts as carrying the score when a typical customer's values there move it by a point or more. */
@@ -14,7 +14,7 @@ type Tab = (typeof TABS)[number];
 const SHARES = new Set(["share", "share of requested units", "share of claim lines", "share of window", "share of item-return lines"]);
 const PANEL_LABEL = { expected: "Expected vs actual", returns: "Return behaviour", linked: "Linked accounts", wardrobing: "Wardrobing" } as const;
 const MEMO_REASON: Record<string, string> = {
-  no_api_key: "This deployment has no key for the drafting model, so no memo is drafted. The evidence panels are complete without it.",
+  no_api_key: "This deployment has no key for the drafting model.",
   declined: "The drafting model declined this case twice.",
   not_json: "The draft was not valid JSON twice.",
   api_unreachable: "The drafting model could not be reached.",
@@ -107,8 +107,7 @@ function ClearedHeader({ data }: { data: Case }) {
       {heavy && run?.heavy_returner_cutoff !== null && run && rate !== null && (
         <> Raw return rate {percent(rate, 0)}, at or above this run's heavy-returner cutoff of {percent(run.heavy_returner_cutoff, 0)}.</>
       )}{" "}
-      {c.absent_signals?.length ? <>Not observed for this customer: {notObserved(c)}. </> : null}
-      The model read the basket, the claims and the timing, not the rate alone.
+      {c.absent_signals?.length ? <>Not observed for this customer: {notObserved(c)}.</> : null}
     </Callout>
   );
 }
@@ -134,11 +133,11 @@ function Breakdown({ data }: { data: Case }) {
   const favour = ordered.filter((f) => f.delta_points >= LEANS_ON);
   const quiet = ordered.filter((f) => Math.abs(f.delta_points) < LEANS_ON && !decisive(f));
   return (
-    <Panel title="Why this score" aside={<span className="small">score {score.toFixed(1)}</span>}>
-      <p className="muted">
-        What the score rests on for this customer. Each line asks one question: if this customer looked like a typical customer on this group of
-        evidence alone, and everything else stayed as it is, where would the score be?
-      </p>
+    <Panel
+      title="Why this score"
+      help="What the score rests on for this customer. Each line asks one question: if this customer looked like a typical customer on this group of evidence alone, and everything else stayed as it is, where would the score be?"
+      aside={<span className="small">score {score.toFixed(1)}</span>}
+    >
       <ul className="drivers">
         {leans.map((f) => (
           <li key={f.family}>
@@ -169,11 +168,12 @@ function Breakdown({ data }: { data: Case }) {
       </ul>
       {detail && (
         <>
-      <p className="muted">
-        Model detail. The score the frozen model gives when one feature family sits at typical values ({b.typical_from === "training" ? "the training median" : "this snapshot's median"}) and
-        everything else stays as observed. A family that lowers the score when set to typical is one the score leans on. These are not parts that add
-        up to the score.
-      </p>
+      <h3>
+        Score by feature family
+        <Info
+          text={`The score the frozen model gives when one feature family sits at typical values (${b.typical_from === "training" ? "the training median" : "this dataset's median"}) and everything else stays as observed. A family that lowers the score when set to typical is one the score leans on. These are not parts that add up to the score.`}
+        />
+      </h3>
       <div className="tablewrap">
         <table className="breakdown">
           <thead>
@@ -218,7 +218,10 @@ function Breakdown({ data }: { data: Case }) {
       </div>
         </>
       )}
-      <h3>Analyst rules that would have fired</h3>
+      <h3>
+        Analyst rules that would have fired
+        <Info text="The rulebook is a report-only reference. It is not part of the score." />
+      </h3>
       <ul className="facts">
         {data.rules_fired.map((rule) => (
           <li key={rule.rule_id}>
@@ -226,7 +229,6 @@ function Breakdown({ data }: { data: Case }) {
           </li>
         ))}
       </ul>
-      <p className="muted">The rulebook is a report-only reference. It is not part of the score.</p>
     </Panel>
   );
 }
@@ -238,13 +240,13 @@ function ExpectedSummary({ data, onOpenReturns }: { data: Case; onOpenReturns: (
   if (!b) return <Panel title="Expected vs actual returns"><p className="muted">No mature purchase yet, so there is no expectation.</p></Panel>;
   return (
     <Panel title="Expected vs actual returns" aside={<span className="small">units on mature sale lines</span>}>
-      <Row name="Actual units requested for return" note="Rejected requests count, because an attempt is evidence; withdrawn requests do not">
+      <Row name="Actual units requested for return" help="Rejected requests count, because an attempt is evidence; withdrawn requests do not.">
         {number(b.actual_units)} of {number(b.purchased_units)} bought
       </Row>
-      <Row name="Expected for this basket" note="From other customers who bought the same products">
+      <Row name="Expected for this basket" help="From other customers who bought the same products.">
         {b.expected_units.toFixed(1)}
       </Row>
-      <Row name="Usual range for this basket" note={detail ? "Expected plus or minus two standard deviations" : "A rule-of-thumb range around the expected figure, from how much buyers of the same products vary"}>
+      <Row name="Usual range for this basket" help={detail ? "Expected plus or minus two standard deviations." : "A rule-of-thumb range around the expected figure, from how much buyers of the same products vary."}>
         {b.band_low !== null && b.band_high !== null ? `${b.band_low.toFixed(1)} to ${b.band_high.toFixed(1)} units` : "not available"}
       </Row>
       <p className="actions">
@@ -259,12 +261,12 @@ function ExpectedSummary({ data, onOpenReturns }: { data: Case; onOpenReturns: (
 function Wardrobing({ data }: { data: Case }) {
   const w = data.wardrobing;
   return (
-    <Panel title="Wardrobing indicator" aside={<Badge text={w.status} tone={w.status === "elevated" ? "amber" : "gray"} />}>
-      <Row name="Indicator score" note="Integer points from the signals below; separate from the model score">
+    <Panel title="Wardrobing indicator" help={w.limitation || undefined} aside={<Badge text={w.status} tone={w.status === "elevated" ? "amber" : "gray"} />}>
+      <Row name="Indicator score" help="Integer points from the signals below; separate from the model score.">
         {w.indicator_score === null ? "not available" : `${w.indicator_score} / 100`}
       </Row>
       {w.signals.length === 0 ? (
-        <p className="muted">{w.status === "insufficient_evidence" ? "No item return to assess." : w.status === "incomplete" ? "Too few other customers in this snapshot to compare with." : "No signal fired."}</p>
+        <p className="muted">{w.status === "insufficient_evidence" ? "No item return to assess." : w.status === "incomplete" ? "Too few other customers in this dataset to compare with." : "No signal fired."}</p>
       ) : (
         w.signals.map((signal) => (
           <Row key={signal.code} name={signal.label}>
@@ -272,7 +274,6 @@ function Wardrobing({ data }: { data: Case }) {
           </Row>
         ))
       )}
-      <p className="muted">{w.limitation}</p>
     </Panel>
   );
 }
@@ -304,10 +305,10 @@ function ReturnFigures({ data }: { data: Case }) {
               {number(requested)} / {number(purchased)} <span className="unit">units</span>
             </>
           ),
-          note: "requested of bought, on mature sale lines",
+          help: "Units requested for return of the units bought, on mature sale lines.",
         },
-        { name: "Observed Return Rate", value: percent(rate, 0), note: "rejected requests count; withdrawn ones do not" },
-        { name: "Expected Return Rate", value: percent(expectedRate, 0), note: "from other customers who bought the same products" },
+        { name: "Observed Return Rate", value: percent(rate, 0), help: "Rejected requests count; withdrawn ones do not." },
+        { name: "Expected Return Rate", value: percent(expectedRate, 0), help: "From other customers who bought the same products." },
         {
           name: "vs Expected",
           value: ratio === null ? "n/a" : <span className={"pill" + (where === "above" ? " amber" : "")}>{ratio.toFixed(1)}&times; expected</span>,
@@ -375,7 +376,8 @@ function ExpectedChart({ data }: { data: Case }) {
       {data.customer.refunded_inr !== null && data.customer.refunded_inr !== undefined && (
         <Row
           name="Refunds paid"
-          note={`${rupees(data.customer.claim_refunded_inr ?? 0)} of it on transaction claims, where no item comes back to inspect; withdrawn and rejected requests carry none`}
+          help="On a transaction claim no item comes back to inspect. Withdrawn and rejected requests carry no refund."
+          note={`${rupees(data.customer.claim_refunded_inr ?? 0) || "INR 0"} of it on transaction claims`}
         >
           {rupees(data.customer.refunded_inr) || "INR 0"}
         </Row>
@@ -386,7 +388,7 @@ function ExpectedChart({ data }: { data: Case }) {
         </Row>
       ) : null}
       {detail && (
-        <Row name="Residual z" note="Heuristic, not a significance test">
+        <Row name="Residual z" help="Heuristic, not a significance test.">
           {b.z === null ? "n/a" : b.z.toFixed(2)}
         </Row>
       )}
@@ -415,7 +417,10 @@ function Timing({ data }: { data: Case }) {
 
 function StylesReturned({ data, runId }: { data: Case; runId: string }) {
   return (
-    <Panel title="Styles This Customer Returned or Claimed On">
+    <Panel
+      title="Styles This Customer Returned or Claimed On"
+      help="The signal is what the style's own returns say about it, over every buyer. Evidence about a product never clears, or condemns, a customer by itself."
+    >
       {data.styles.length === 0 ? (
         <p className="muted">No return request on any style.</p>
       ) : (
@@ -453,10 +458,6 @@ function StylesReturned({ data, runId }: { data: Case; runId: string }) {
           </table>
         </div>
       )}
-      <Callout>
-        Expected values come from other customers who bought the same products. Evidence about a product never clears, or condemns, a customer by
-        itself.
-      </Callout>
     </Panel>
   );
 }
@@ -488,6 +489,7 @@ function ReturnLines({ data, runId }: { data: Case; runId: string }) {
     <>
       <Panel
         title="Return behaviour"
+        help="Reason codes come from the codebook; the customer's free-text reason is never read or shown. Every request line is listed; the counts in the evidence leave out requests the customer withdrew and keep rejected ones."
         aside={
           <span className="small">
             {returns.length} request line(s)
@@ -549,10 +551,6 @@ function ReturnLines({ data, runId }: { data: Case; runId: string }) {
             </table>
           </div>
         )}
-        <Callout>
-          Reason codes come from the codebook. The customer's free-text reason is never read or shown. Every request line is listed; the counts in
-          the evidence leave out requests the customer withdrew and keep rejected ones.
-        </Callout>
       </Panel>
       <Panel title="Orders" aside={<span className="small">{purchases.length} sale line(s) in {orders.size} order(s)</span>}>
         {bracketed.length > 0 && (
@@ -586,7 +584,11 @@ function Group({ community, self, runId }: { community: Community; self: string;
   const ringRate = community.purchased_units ? community.requested_units / community.purchased_units : null;
   const mean = run?.mean_return_rate ?? null;
   return (
-    <Panel title={`Linked accounts: ${community.kind === "ring" ? "ring pattern" : "household pattern"}`} aside={<Badge text={community.kind} tone={community.kind === "ring" ? "amber" : "gray"} />}>
+    <Panel
+      title={`Linked accounts: ${community.kind === "ring" ? "ring pattern" : "household pattern"}`}
+      help={`Method: ${community.method === "louvain" ? "one part of a large component, split by Louvain" : "a whole connected component"}. The kind is a stated rule over observed evidence; membership is not guilt, and a household shares identifiers too.`}
+      aside={<Badge text={community.kind} tone={community.kind === "ring" ? "amber" : "gray"} />}
+    >
       <p className="muted">
         {community.size} accounts linked by two or more shared identifier types.{" "}
         {community.kind === "ring"
@@ -624,10 +626,6 @@ function Group({ community, self, runId }: { community: Community; self: string;
           </li>
         ))}
       </ul>
-      <p className="muted">
-        Method: {community.method === "louvain" ? "one part of a large component, split by Louvain" : "a whole connected component"}. The kind is a stated rule over observed
-        evidence; membership is not guilt, and a household shares identifiers too.
-      </p>
     </Panel>
   );
 }
@@ -643,10 +641,10 @@ function Linked({ data, runId }: { data: Case; runId: string }) {
       <Kpis
         caption="Linked accounts at a glance"
         items={[
-          { name: "Accounts in the group", value: group ? number(group.size) : "none", note: group ? "linked by two or more shared identifier types" : "no account shares two identifier types" },
-          { name: "Pattern", value: group ? <Badge text={group.kind} tone={group.kind === "ring" ? "amber" : "gray"} /> : "n/a", note: "a stated rule over observed evidence; membership is not guilt" },
-          { name: "Members in the queue", value: group ? `${number(group.selected_count)} of ${number(group.size)}` : "n/a", note: "selected for review in this snapshot" },
-          { name: "Matched claims", value: group ? number(group.coordinated_claim_matches) : "n/a", note: "on the same style within 7 days" },
+          { name: "Accounts in the group", value: group ? number(group.size) : "none", help: "Accounts linked by two or more shared identifier types." },
+          { name: "Pattern", value: group ? <Badge text={group.kind} tone={group.kind === "ring" ? "amber" : "gray"} /> : "n/a", help: "A stated rule over observed evidence; membership is not guilt." },
+          { name: "Members in the queue", value: group ? `${number(group.selected_count)} of ${number(group.size)}` : "n/a" },
+          { name: "Matched claims", value: group ? number(group.coordinated_claim_matches) : "n/a", help: "Claims by two members on the same style within 7 days." },
           {
             name: "Group return rate",
             value: percent(groupRate, 0),
@@ -661,11 +659,10 @@ function Linked({ data, runId }: { data: Case; runId: string }) {
           <p className="muted">No account shares two identifier types with this customer.</p>
         </Panel>
       )}
-      <Panel title="Observed relationship support">
-        <Callout>
-          A link needs at least two shared identifier types (address, device, payment). A value used by more than 25 accounts is ignored. Sharing
-          is not guilt: households share too. These counts are shown as evidence and are not inputs to the model.
-        </Callout>
+      <Panel
+        title="Observed relationship support"
+        help="A link needs at least two shared identifier types (address, device, payment). A value used by more than 25 accounts is ignored. Sharing is not guilt: households share too. These counts are shown as evidence and are not inputs to the model."
+      >
         {count && <Row name={count.label}>{count.value ?? 0}</Row>}
         {fanout && <Row name={fanout.label}>{fanout.value ?? 0}</Row>}
         {data.neighbors.length > 0 && (
@@ -711,7 +708,11 @@ function MemoPanel({ data }: { data: Case }) {
   const m = data.memo;
   const gate = data.customer.gate_outcome;
   return (
-    <Panel title="Investigation memo" aside={<Badge text={m.status === "ok" ? "draft" : m.status} tone={m.status === "ok" ? "green" : "gray"} />}>
+    <Panel
+      title="Investigation memo"
+      help="A draft written from the case as shown and checked against it: every number cited is a value or denominator of the case."
+      aside={<Badge text={m.status === "ok" ? "draft" : m.status} tone={m.status === "ok" ? "green" : "gray"} />}
+    >
       {m.status === "ok" ? (
         <div className="memo">
           <h3>Summary</h3>
@@ -737,15 +738,15 @@ function MemoPanel({ data }: { data: Case }) {
           <h3>Recommended action</h3>
           <p>
             {m.recommended_action ? GATE_LABEL[m.recommended_action] : "n/a"}
-            {gate && m.recommended_action && m.recommended_action !== gate ? <small> (the gate rule says {GATE_LABEL[gate]}; read the summary for why)</small> : null}
+            {gate && m.recommended_action && m.recommended_action !== gate ? <small> (the gate rule says {GATE_LABEL[gate]})</small> : null}
           </p>
           <p className="small">
-            A draft from the case as shown, checked against it: every number cited is a value or denominator of the case. {m.model} / {ist(m.generated_at)} / attempt {m.attempts}.
+            {m.model} / {ist(m.generated_at)} / attempt {m.attempts}
           </p>
         </div>
       ) : m.status === "pending" ? (
         <p className="muted" role="status">
-          Being drafted. The evidence panels are complete; the memo arrives after the run.
+          Being drafted; it arrives after the run.
         </p>
       ) : m.status === "not_selected" ? (
         <p className="muted">No memo: memos are drafted for customers in the review queue only.</p>
@@ -814,8 +815,9 @@ function Decision({ data, runId, onDone }: { data: Case; runId: string; onDone: 
         <div className="filters">
           <p className="small">
             Acting as <strong>{me.display_name}</strong>
+            <Info text="Open takes the case into review. Clear Case closes it as likely legitimate. Escalate Case hands it to the investigation team; a lead later closes it with their outcome, confirmed or not confirmed. Every action is appended, never edited. None of these approves, refuses or reverses a return or a refund." />
           </p>
-          <label>
+          <label title="The reading is stored with a note. Clear, Escalate and the two outcomes set their own.">
             Your reading
             <select value={disposition} onChange={(e) => setDisposition(e.target.value as Disposition)}>
               <option value="needs_investigation">Needs investigation</option>
@@ -823,7 +825,6 @@ function Decision({ data, runId, onDone }: { data: Case; runId: string; onDone: 
               <option value="unresolved">Unresolved</option>
             </select>
           </label>
-          <p className="small">The reading is stored with a note. Clear, Escalate and the two outcomes set their own.</p>
         </div>
         <label>
           Note (required with every action)
@@ -878,13 +879,7 @@ function Decision({ data, runId, onDone }: { data: Case; runId: string; onDone: 
       </form>
       {error && <ErrorBox error={error} />}
       <p className="small">
-        <b>What a decision means.</b> Open takes the case into review. Clear Case closes it as likely legitimate. Escalate Case hands it to the
-        investigation team; a lead later closes it with their outcome, confirmed or not confirmed. None of these approves, refuses or reverses a return
-        or a refund: nothing here reaches the order or refund system.
-      </p>
-      <p className="muted">
-        The suggested next step for this case is {data.customer.gate_outcome ? GATE_LABEL[data.customer.gate_outcome] : "n/a"}. It is a stated rule, not a decision;
-        the decision is yours. Every action is appended, never edited.
+        Suggested next step: {data.customer.gate_outcome ? GATE_LABEL[data.customer.gate_outcome] : "n/a"}. Nothing here reaches the order or refund system.
       </p>
     </>
   );
@@ -905,7 +900,7 @@ function Slider({ data, distribution, curves }: { data: Case; distribution: Scor
   const heavy = curves ? [...curves.points].sort((a, b) => Math.abs(a.k - size) - Math.abs(b.k - size))[0] : null;
   const maxCount = Math.max(1, ...distribution.bins.map((b) => b.count));
   return (
-    <Panel title="If the threshold moved" aside={<span className="small">queue at any score</span>}>
+    <Panel title="If the threshold moved" help="Counts over this run's stored scores. Moving the slider changes nothing about the run." aside={<span className="small">queue at any score</span>}>
       <div className="histogram" aria-hidden="true">
         {distribution.bins.map((b) => (
           <span key={b.lower} className={b.lower >= t ? "above" : ""} style={{ height: `${(b.count / maxCount) * 100}%` }} title={`${b.lower}-${b.upper}: ${b.count}`} />
@@ -928,7 +923,7 @@ function Slider({ data, distribution, curves }: { data: Case; distribution: Scor
       </p>
       {heavy && (
         <p className="small">
-          Synthetic truth, evaluation only: a queue of {number(heavy.k)} would hold {number(heavy.model_abusers_caught)} of {number(curves!.abusers)} abusers and{" "}
+          Benchmark labels, evaluation only: a queue of {number(heavy.k)} would hold {number(heavy.model_abusers_caught)} of {number(curves!.abusers)} abusers and{" "}
           {number(heavy.model_legitimate_heavy_reviewed)} of {number(curves!.legitimate_heavy_returners)} legitimate heavy returners
           {heavy.k !== size ? ` (nearest published point)` : ""}.
         </p>
@@ -938,7 +933,6 @@ function Slider({ data, distribution, curves }: { data: Case; distribution: Scor
           Back to the budget cut
         </button>
       )}
-      <p className="muted">Counts over this run's stored scores. Moving the slider changes nothing about the run.</p>
     </Panel>
   );
 }
@@ -947,11 +941,11 @@ function Slider({ data, distribution, curves }: { data: Case; distribution: Scor
 type HistoryEntry = Case["history"][number];
 
 /** One sentence over the snapshots: how often the customer was in the queue and how its reviews ended. */
-export function historySummary(history: HistoryEntry[], worldId: string): string {
+export function historySummary(history: HistoryEntry[]): string {
   const present = history.filter((h) => h.present);
   const queued = present.filter((h) => h.selected_for_review).map((h) => snapshotDate(h.cutoff));
   const decided = present.filter((h) => h.workflow && h.workflow.state === "closed");
-  const parts = [`${present.length} of ${history.length} scored snapshot(s) of ${worldId} include this customer`];
+  const parts = [`${present.length} of ${history.length} scored dataset(s) include this customer`];
   parts.push(queued.length ? `selected for review on ${queued.length}: ${queued.join(", ")}` : "never selected for review");
   for (const h of decided) parts.push(`${h.workflow!.outcome ? OUTCOME_LABEL[h.workflow!.outcome] : "closed"} on ${snapshotDate(h.cutoff)} by ${h.workflow!.decided_by}`);
   return parts.join("; ") + ".";
@@ -961,11 +955,8 @@ function History({ data }: { data: Case }) {
   const history = data.history;
   if (history.length < 2) {
     return (
-      <Panel title="History across snapshots">
-        <p className="muted">
-          This is the only scored snapshot of {data.world_id}. When a later export of the same customers is registered and scored, this tab shows the
-          customer in each snapshot: rank, recommendation, returns, refunds and how its review ended.
-        </p>
+      <Panel title="Customer history">
+        <p className="muted">This is the only scored dataset. Later datasets of the same customers will be listed here.</p>
       </Panel>
     );
   }
@@ -977,19 +968,22 @@ function History({ data }: { data: Case }) {
     <Kpis
       caption="History at a glance"
       items={[
-        { name: "Snapshots with this customer", value: `${present.length} of ${history.length}`, note: `scored snapshots of ${data.world_id}` },
-        { name: "Selected for review", value: `${present.filter((h) => h.selected_for_review).length} of ${present.length}`, note: "snapshots where the customer was in the queue" },
-        { name: "Reviews closed", value: number(decided.length), note: decided.length ? `latest: ${snapshotDate(decided[decided.length - 1].cutoff)}` : "no review of this customer has been closed" },
-        { name: "First seen", value: first ? snapshotDate(first.cutoff) : "n/a", note: "the earliest scored snapshot that has the account" },
+        { name: "Datasets with this customer", value: `${present.length} of ${history.length}`, note: "scored datasets" },
+        { name: "Selected for review", value: `${present.filter((h) => h.selected_for_review).length} of ${present.length}`, help: "Datasets where the customer was in the queue." },
+        { name: "Reviews closed", value: number(decided.length), note: decided.length ? `latest: ${snapshotDate(decided[decided.length - 1].cutoff)}` : undefined },
+        { name: "First seen", value: first ? snapshotDate(first.cutoff) : "n/a", help: "The earliest scored dataset that has the account." },
       ]}
     />
-    <Panel title="History across snapshots" aside={<span className="small">same customer, same identifier, each snapshot scored on its own</span>}>
-      <p>{historySummary(history, data.world_id)}</p>
+    <Panel
+      title="Customer history"
+      help="The same customer under the same identifier. Each row is read from that dataset's own stored results; nothing is recomputed or carried between datasets. The review runs per dataset, so a decision on an earlier dataset does not decide this one."
+    >
+      <p>{historySummary(history)}</p>
       <div className="tablewrap">
         <table>
           <thead>
             <tr>
-              <th scope="col">Snapshot (cutoff)</th>
+              <th scope="col">Data as of</th>
               <th scope="col">Rank / score</th>
               <th scope="col">Recommendation</th>
               <th scope="col">Returns and refunds</th>
@@ -1001,11 +995,11 @@ function History({ data }: { data: Case }) {
               <tr key={h.dataset_id} className={h.current ? "current" : undefined}>
                 <td>
                   <strong>{snapshotDate(h.cutoff)}</strong>
-                  <small>{h.current ? "this snapshot" : h.present ? <Link to={`/runs/${h.run_id}/customers/${data.customer.customer_id}`}>open this case there</Link> : ""}</small>
+                  <small>{h.current ? "this dataset" : h.present ? <Link to={`/runs/${h.run_id}/customers/${data.customer.customer_id}`}>open this case there</Link> : ""}</small>
                 </td>
                 {!h.present ? (
                   <td colSpan={4} className="muted">
-                    Not in this snapshot: the account did not exist yet at that cutoff.
+                    Not in this dataset: the account did not exist yet at that cutoff.
                   </td>
                 ) : (
                   <>
@@ -1035,10 +1029,6 @@ function History({ data }: { data: Case }) {
           </tbody>
         </table>
       </div>
-      <p className="small muted">
-        Each row is read from that snapshot's own stored results; nothing is recomputed or carried between snapshots. The review runs per snapshot, so a
-        decision on an earlier snapshot does not decide this one.
-      </p>
     </Panel>
     </>
   );
@@ -1050,6 +1040,7 @@ function Notes({ data, runId, onAdd }: { data: Case; runId: string; onAdd?: () =
   return (
     <Panel
       title={data.reviews.length ? `${data.reviews.length} ${data.reviews.length === 1 ? "entry" : "entries"}, oldest first` : "No entry yet"}
+      help="Entries are append only and stay with this customer across runs and datasets. To correct one, add another. Each is recorded under the person who was signed in; entries from before sign-in existed carry a typed, unverified name."
       aside={
         onAdd && (
           <button type="button" onClick={onAdd}>
@@ -1058,18 +1049,14 @@ function Notes({ data, runId, onAdd }: { data: Case; runId: string; onAdd?: () =
         )
       }
     >
-      <p className="muted">
-        Entries are append only and stay with this customer across runs and snapshots of the same world. To correct one, add another. Each is
-        recorded under the person who was signed in; entries from before sign-in existed carry a typed, unverified name.
-      </p>
       {data.reviews.map((review) => (
         <article className="note" key={review.review_id}>
           <Badge text={review.kind} tone={review.kind === "clear" || review.kind === "close" || review.kind === "approve" ? "green" : review.kind === "escalate" || review.kind === "reject" ? "amber" : "gray"} /> <Badge text={review.disposition} tone="green" />
           <p>{review.note}</p>
           <small>
             {review.reviewer_name} {review.author.verified ? "(signed in)" : <Badge text="unverified name" tone="gray" />} / {ist(review.created_at)} / written on the{" "}
-            {snapshotDate(review.snapshot_cutoff)} snapshot
-            {review.dataset_id === data.dataset_id ? (review.run_id === runId ? " (this run)" : " (another run of this snapshot)") : " (an earlier or later snapshot)"}
+            {snapshotDate(review.snapshot_cutoff)} dataset
+            {review.dataset_id === data.dataset_id ? (review.run_id === runId ? " (this run)" : " (another run of this dataset)") : " (an earlier or later dataset)"}
             {detail ? ` / run ${shortId(review.run_id, 12)} / bundle ${shortId(review.model_id, 14)}` : ""}
           </small>
         </article>
@@ -1187,6 +1174,7 @@ export function CustomerCase() {
       </div>
       <PageTitle
         title="Investigation Details"
+        help="Observed evidence for a human reviewer; it is not a finding of misconduct."
         crumbs={
           <>
             <Link to={investigations}>Investigations</Link> / {named ?? customerId}
@@ -1230,7 +1218,7 @@ export function CustomerCase() {
         }
       >
         {named ? `${named} | Customer ${customerId}` : `Customer ${customerId}`} <CopyId id={customerId} showId={false} />
-        {data ? ` | Snapshot: ${snapshotDate(data.cutoff)}` : ""}. Observed evidence for a human reviewer; it is not a finding of misconduct.
+        {data ? ` | Data as of ${snapshotDate(data.cutoff)}` : ""}
       </PageTitle>
       <LoadState state={state} />
       {data && c && (
@@ -1239,8 +1227,8 @@ export function CustomerCase() {
           <ClearedHeader data={data} />
           {c.earlier_decision && (
             <Callout>
-              {earlierDecisionNote(c)?.replace(/^./, (x) => x.toUpperCase())}. That decision belongs to that snapshot; this snapshot's review starts on
-              its own. See the History tab and the notes.
+              {earlierDecisionNote(c)?.replace(/^./, (x) => x.toUpperCase())}. That decision belongs to that dataset; this dataset's review starts on
+              its own.
             </Callout>
           )}
           <div
@@ -1285,13 +1273,12 @@ export function CustomerCase() {
                   items={[
                     {
                       name: fallback ? "Return-rate percentile" : "Risk Score",
-                      title: SCORE_HELP,
+                      help: `${SCORE_HELP} Higher is more unusual among customers seen before.`,
                       value: (
                         <>
                           {c.risk_score === null ? "n/a" : c.risk_score.toFixed(1)} {c.risk_score !== null && <span className="unit">/ 100</span>} <TierBadge tier={c.tier} />
                         </>
                       ),
-                      note: detail ? "a percentile against the training scores, not a probability" : "0 to 100; higher is more unusual among customers seen before. Not a probability.",
                     },
                     {
                       name: "Place in the queue",
@@ -1309,14 +1296,13 @@ export function CustomerCase() {
                     },
                     {
                       name: "Suggested next step",
-                      title: GATE_HELP,
+                      help: `${c.gate_outcome ? GATE_MEANING[c.gate_outcome] : "No suggestion: this customer is not ranked."} ${GATE_HELP}`,
                       value: <GateBadge gate={c.gate_outcome} />,
-                      note: `${c.gate_outcome ? GATE_MEANING[c.gate_outcome] : "No suggestion: this customer is not ranked."} A stated rule, not a model output.`,
                     },
                     {
                       name: "Refund Amount",
                       value: c.refunded_inr === null || c.refunded_inr === undefined ? "n/a" : rupees(c.refunded_inr) || "INR 0",
-                      note: "refunds paid on this customer's refunded return lines in the snapshot",
+                      help: "Refunds paid on this customer's refunded return lines in the dataset.",
                     },
                   ]}
                 />
@@ -1330,22 +1316,22 @@ export function CustomerCase() {
                   <div>
                     <MemoPanel data={data} />
                     <Panel title="Case Summary" aside={<StateBadge customer={c} compact />}>
-                      <Row name="Case ID">{named ?? <span className="muted">none: not in this snapshot's review queue</span>}</Row>
+                      <Row name="Case ID">{named ?? <span className="muted">none: not in this dataset's review queue</span>}</Row>
                       <Row name="Customer ID">{c.customer_id}</Row>
-                      {(c.contact.region || detail) && <Row name="Region">{c.contact.region ? label(c.contact.region) : "not in this snapshot"}</Row>}
+                      {(c.contact.region || detail) && <Row name="Region">{c.contact.region ? label(c.contact.region) : "not in this dataset"}</Row>}
                       <Row name="Status" note={workflowNote(c) ?? undefined}>
                         <StateBadge customer={c} compact />
                       </Row>
-                      <Row name="Linked accounts" note={c.community ? "Membership is evidence, not guilt" : "No account shares two identifier types"}>
+                      <Row name="Linked accounts" help="Accounts that share two or more identifier types with this one. Membership is evidence, not guilt.">
                         {c.community ? `${c.community.size} / ${c.community.kind}` : "none"}
                       </Row>
-                      <Row name="Units returned" note="requested for return on mature sale lines, of the units bought on them">
+                      <Row name="Units returned" help="Units requested for return on mature sale lines, of the units bought on them.">
                         {c.support_counts.mature_requested_units} / {c.support_counts.mature_purchased_units}
                       </Row>
-                      <Row name="Refunds on transaction claims" note="where no item comes back to inspect">
+                      <Row name="Refunds on transaction claims" help="Claims where no item comes back to inspect.">
                         {c.claim_refunded_inr === null || c.claim_refunded_inr === undefined ? "n/a" : rupees(c.claim_refunded_inr) || "INR 0"}
                       </Row>
-                      <Row name="Snapshot" note={run && detail ? `world ${run.world_id}` : undefined}>
+                      <Row name="Data as of" note={run && detail ? `source ${run.world_id}` : undefined}>
                         {run ? snapshotDate(run.cutoff) : "n/a"}
                       </Row>
                     </Panel>
@@ -1356,7 +1342,7 @@ export function CustomerCase() {
                   <Wardrobing data={data} />
                 </div>
                 {detail && <Slider data={data} distribution={extras.data?.distribution ?? null} curves={extras.data?.curves ?? null} />}
-                {!detail && <p className="small muted">Model detail (top right) adds the score breakdown table, the threshold slider and the run's identifiers.</p>}
+
                 <p className="small manifest" hidden={!detail}>
                   Run {run?.run_id ?? runId} / bundle {run?.model_id ?? ""}
                   {configHash ? ` / config ${configHash.slice(0, 16)}` : ""}

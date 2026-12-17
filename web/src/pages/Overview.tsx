@@ -5,7 +5,7 @@ import { CustomerTable } from "../components/CustomerTable";
 import { useState } from "react";
 import { BLUE, Donut, LineChart, SLATE, VBars } from "../components/charts";
 import { tagLabel } from "../components/CustomerTable";
-import { Callout, LoadState, PageTitle, Panel, Row, Stat, ist, label, number, percent, useLoad } from "../components/ui";
+import { Callout, Info, LoadState, PageTitle, Panel, Row, Stat, ist, label, number, percent, useLoad, useModelDetail } from "../components/ui";
 import { TIER_LABEL, change, inrLakh, inrShort, mayHaveCurves, periods, snapshotDate } from "../derive";
 
 const RANGES: [number, string][] = [
@@ -29,6 +29,7 @@ export function Overview() {
   }, [run?.run_id, run?.status, fallback]);
 
   const [range, setRange] = useState(30);
+  const [detail] = useModelDetail(); // the comparison with benchmark labels is model detail, not day-to-day operation
   const dashboard = useLoad(async () => {
     if (!run || run.status !== "succeeded") return null;
     const [insights, curves] = await Promise.all([
@@ -78,27 +79,28 @@ export function Overview() {
   const short = (date: string) => new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
   return (
     <>
-      <PageTitle title="Overview Dashboard">
-        Key numbers on return patterns, risk levels and the review queue for world {run.world_id}. Counts describe this snapshot; they are
-        not accuracy figures.
+      <PageTitle title="Overview Dashboard" help="Counts describe this dataset; they are not accuracy figures.">
+        Return patterns, risk levels and the review queue.
       </PageTitle>
       <LoadState state={dashboard} />
       {insights && (
         <>
           {!insights.available && (
-            <Callout>This run was scored before daily figures were stored. Score the snapshot again (Configuration) to see trends, channels and categories.</Callout>
+            <Callout>This run was scored before daily figures were stored. Score the dataset again (Configuration) to see trends, channels and categories.</Callout>
           )}
           {/* as of the snapshot: the queue and the closed cases, whatever period is chosen below */}
           <div className="stats two">
-            <Stat name="Cases in queue" value={number(selected)} note="customers selected for review in this snapshot" />
+            <Stat name="Cases in queue" value={number(selected)} help="Customers selected for review in this dataset." />
             <Stat
               name="False Positive Rate"
+              help="Of the cases closed so far, the share that were cleared or not confirmed."
               value={closed ? percent((outcomes!.cleared + outcomes!.not_confirmed) / closed) : "n/a"}
-              note={closed ? `${number(outcomes!.cleared + outcomes!.not_confirmed)} of ${number(closed)} closed cases were cleared or not confirmed` : "no case has been closed yet"}
+              note={closed ? `${number(outcomes!.cleared + outcomes!.not_confirmed)} of ${number(closed)} closed cases` : "no case closed yet"}
             />
           </div>
           <Panel
             title="Returns over time"
+            help={`The period sets the two figures and the chart, up to ${ist(end + "T12:00:00Z", false)}, the dataset's last day. "Suspected" means the customers in this dataset's queue, applied to every day of the period: a change against the previous period shows how much of each period's returns came from today's queue, not what was flagged at the time.`}
             aside={
               <label className="period">
                 Period
@@ -112,28 +114,24 @@ export function Overview() {
               </label>
             }
           >
-            <p className="small muted">
-              The period sets the two figures and the chart in this panel, up to {ist(end + "T12:00:00Z", false)}, the snapshot's last day. "Suspected"
-              means the customers in this snapshot's queue, applied to every day of the period: a change against the previous period shows how much of
-              each period's returns came from today's queue, not what was flagged at the time.
-            </p>
             <div className="stats two">
               <Stat
                 name="Total Returns"
                 value={number(period?.current.return_lines ?? 0)}
-                note={[change(period?.current.return_lines ?? 0, period?.previous?.return_lines), versus].filter(Boolean).join(" ") || "return lines requested"}
+                help="Return lines requested in the period."
+                note={[change(period?.current.return_lines ?? 0, period?.previous?.return_lines), versus].filter(Boolean).join(" ") || undefined}
               />
               <Stat
                 name="Suspected Return Rate"
                 value={percent(currentRate)}
-                note={
-                  currentRate !== null && previousRate !== null
-                    ? `${points(currentRate - previousRate)} ${versus}`
-                    : "share of return lines from customers in the queue"
-                }
+                help="Share of the period's return lines that came from customers in this dataset's queue."
+                note={currentRate !== null && previousRate !== null ? `${points(currentRate - previousRate)} ${versus}` : undefined}
               />
             </div>
-            <h3>Suspected loss: refunds paid to customers in the queue, by day</h3>
+            <h3>
+              Suspected loss by day
+              <Info text="Refunds paid to customers in the queue, by day. A refund to a selected customer is not a confirmed loss." />
+            </h3>
             {period && (
               <LineChart
                 label="Refunds paid to customers selected for review, by day"
@@ -148,7 +146,7 @@ export function Overview() {
             )}
             <p className="small muted">
               {inrShort(period?.current.flagged_refunded_inr ?? 0)} of {inrShort(period?.current.refunded_inr ?? 0)} refunded in the period went to
-              customers selected for review. A refund to a selected customer is not a confirmed loss.
+              customers in the queue.
             </p>
           </Panel>
           <div className="three">
@@ -160,7 +158,7 @@ export function Overview() {
                 slices={(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const).map((tier, index) => ({ name: TIER_LABEL[tier], value: insights.counts.tiers[tier] ?? 0, color: SLATE[index] }))}
               />
             </Panel>
-            <Panel title="Pattern Distribution">
+            <Panel title="Pattern Distribution" help={`Share of the ${number(selected)} customers selected for review with each observed pattern; a customer can show several.`}>
               <VBars
                 label="Share of the customers selected for review with each observed pattern"
                 format={(value) => percent(selected ? value / selected : null, 0)}
@@ -172,42 +170,40 @@ export function Overview() {
                   { name: "wardrobing indicator elevated", value: insights.counts.wardrobing_elevated },
                 ]}
               />
-              <p className="small muted">Share of the {number(selected)} customers selected for review; a customer can show several patterns.</p>
             </Panel>
-            <Panel title="Suspected Returns by Channel">
+            <Panel title="Suspected Returns by Channel" help="Return lines of customers selected for review, whole history, by the channel of the return.">
               <Donut
                 center={number(insights.channels.reduce((sum, c) => sum + c.flagged_return_lines, 0))}
                 sub="return lines"
                 format={(value) => number(value)}
                 slices={insights.channels.map((c, index) => ({ name: label(c.channel), value: c.flagged_return_lines, color: BLUE[Math.min(index, BLUE.length - 1)] }))}
               />
-              <p className="small muted">Return lines of customers selected for review, whole history, by the channel of the return.</p>
             </Panel>
           </div>
-          {curves && atBudget && (
-            <Panel title="Measured against the synthetic truth of this world" aside={<span className="small muted">simulated data only</span>}>
+          {detail && curves && atBudget && (
+            <Panel
+              title="Measured against benchmark labels"
+              help="These four numbers exist only where labels were published for this dataset, with the evaluation. Live data carries no labels; the numbers above this panel are what day-to-day operation shows."
+            >
               <div className="stats">
                 <Stat name="True abuse rate" value={percent(curves.eligible_count ? curves.abusers / curves.eligible_count : null)} note={`${number(curves.abusers)} of ${number(curves.eligible_count)} ranked customers`} />
                 <Stat name="Abusers in the queue" value={number(atBudget.model_abusers_caught)} note={`of the first ${number(atBudget.k)} customers by rank`} />
-                <Stat name="True false positive rate" value={percent(atBudget.k ? 1 - atBudget.model_abusers_caught / atBudget.k : null)} note="queued customers who are not abusers in the truth" />
-                <Stat name="Return-rate rule, same budget" value={number(atBudget.baseline_abusers_caught)} note="abusers the rule's queue would hold" />
+                <Stat name="True false positive rate" value={percent(atBudget.k ? 1 - atBudget.model_abusers_caught / atBudget.k : null)} help="Queued customers who are not abusers in the truth." />
+                <Stat name="Return-rate rule, same budget" value={number(atBudget.baseline_abusers_caught)} help="Abusers the rule's queue would hold at the same budget." />
               </div>
-              <Callout>
-                These four numbers exist only because this world is simulated and its truth was published with the experiment. A real snapshot has no
-                truth; the numbers above this panel are what a live deployment would show.
-              </Callout>
             </Panel>
           )}
         </>
       )}
       <div className="stats">
-        <Stat name="Eligible customers" value={number(eligible)} note="At least 3 mature sale lines" />
+        <Stat name="Eligible customers" value={number(eligible)} help="Customers with at least 3 mature sale lines; only they are ranked." />
         <Stat
           name="Cases in queue"
           value={number(selected)}
-          note={eligible ? `Top 5% of eligible, rounded up (${percent(selected / eligible)})` : "No eligible customer"}
+          help="The top 5% of eligible customers, rounded up."
+          note={eligible ? `${percent(selected / eligible)} of eligible` : "No eligible customer"}
         />
-        <Stat name="Insufficient history" value={number(run.excluded_count)} note="Not ranked; never treated as low risk" />
+        <Stat name="Insufficient history" value={number(run.excluded_count)} help="Not ranked; never treated as low risk." />
         <Stat name="Scoring mode" value={fallback ? "Baseline" : "Model"} note={fallback ? "Return-rate ranking" : label(run.model_kind)} />
       </div>
       {run.warnings.length > 0 && (
@@ -221,18 +217,17 @@ export function Overview() {
             No customer was selected for review in this run.
           </LoadState>
           {lists.data && lists.data.next.length > 0 && <CustomerTable runId={run.run_id} customers={lists.data.next} fallback={fallback} compact />}
-          <Callout>A high return volume alone is not abuse. Product context, timing and relationships support a human decision.</Callout>
           <Link className="button primary" to={`/runs/${run.run_id}/customers`}>
             Open customer queue
           </Link>
         </Panel>
         <Panel title="Workspace context">
-          <Row name="Snapshot cutoff" note="Fixed for this run; evidence is never recomputed for another date">
+          <Row name="Data cutoff" help="Fixed for this run; evidence is never recomputed for another date.">
             {ist(run.cutoff)}
           </Row>
           <Row name="Scope / currency">Apparel / INR</Row>
           <Row name="Scored">{ist(run.completed_at)}</Row>
-          <Row name="Evaluation status" note="Measured offline on simulated worlds">
+          <Row name="Evaluation status" help="Measured offline on benchmark data.">
             {evaluation}
           </Row>
           <p>
@@ -246,7 +241,10 @@ export function Overview() {
         </Panel>
       </div>
       {run.previous_snapshot && (
-        <Panel title={`Since the previous snapshot of ${run.world_id} (${snapshotDate(run.previous_snapshot.cutoff)})`}>
+        <Panel
+          title={`Since the previous dataset (${snapshotDate(run.previous_snapshot.cutoff)})`}
+          help="The same customers keep their identifiers from one dataset to the next, so their notes and earlier decisions stay with them. Each dataset is scored and reviewed on its own: a case decided last month comes back as a new case when it is selected again, with the earlier decision shown on it."
+        >
           <div className="stats">
             <Stat
               name="Also in the previous queue"
@@ -258,9 +256,9 @@ export function Overview() {
               value={number(run.previous_snapshot.new)}
               note={<Link to={`/runs/${run.run_id}/customers?history=new_in_queue`}>open them</Link>}
             />
-            <Stat name="Left the queue" value={number(run.previous_snapshot.left)} note="selected then, not now" />
+            <Stat name="Left the queue" value={number(run.previous_snapshot.left)} help="Selected then, not now." />
             <Stat
-              name="Closed on an earlier snapshot"
+              name="Closed on an earlier dataset"
               value={number(run.previous_snapshot.confirmed_before + run.previous_snapshot.cleared_before)}
               note={
                 <Link to={`/runs/${run.run_id}/customers?history=decided_before`}>
@@ -269,15 +267,13 @@ export function Overview() {
               }
             />
           </div>
-          <Callout>
-            The same customers keep their identifiers from one snapshot to the next, so their notes and earlier decisions stay with them. Each snapshot
-            is scored on its own; the review runs per snapshot, so a case decided last month comes back as a new case when it is selected again, with
-            the earlier decision shown on it.
-          </Callout>
         </Panel>
       )}
       {run.refunds && (
-        <Panel title="Refunds paid to the customers in each queue">
+        <Panel
+          title="Refunds paid to the customers in each queue"
+          help="Observed refunds from the dataset, not losses. A refund on a transaction claim (item not received, empty package, missing parts, wrong item sent) is money paid where no item came back to inspect; it is not proof of abuse."
+        >
           <div className="tablewrap">
             <table>
               <thead>
@@ -306,18 +302,13 @@ export function Overview() {
               </tbody>
             </table>
           </div>
-          <Callout>
-            Observed refunds from the snapshot, not losses. A refund on a transaction claim (item not received, empty package, missing parts,
-            wrong item sent) is money paid where no item came back to inspect; it is not proof of abuse.
-          </Callout>
         </Panel>
       )}
       {!fallback && lists.data && (
-        <Panel title="Model and return-rate rule compared">
-          <p className="muted">
-            Both rankings were given the same review budget of {number(selected)} customers. {number(run.model_only_count)} customers are selected
-            by the model and not by the rule; {number(run.baseline_only_count)} are selected by the rule and not by the model.
-          </p>
+        <Panel
+          title="Model and return-rate rule compared"
+          help={`Both rankings were given the same review budget of ${number(selected)} customers. These lists compare two rankings of the same run; they say nothing about who actually abused returns. Benchmark labels appear only on the Evaluation page.`}
+        >
           <h3>Selected by the model, not by the return-rate rule ({number(run.model_only_count)})</h3>
           {lists.data.modelOnly.length ? (
             <CustomerTable runId={run.run_id} customers={lists.data.modelOnly} fallback={false} showRule />
@@ -336,31 +327,26 @@ export function Overview() {
           <p>
             <Link to={`/runs/${run.run_id}/customers?comparison=baseline_only&show=all`}>See all {number(run.baseline_only_count)}</Link>
           </p>
-          <Callout>
-            These lists compare two rankings of the same run. They say nothing about who actually abused returns; simulated truth appears only
-            on the Evaluation page.
-          </Callout>
         </Panel>
       )}
       <Panel title="Investigation paths">
         <div className="three">
           <div>
             <h3>Customer context</h3>
-            <p className="muted">Observed against expected returns, claims, timing, linked accounts and append-only analyst notes.</p>
+
             <Link className="button" to={`/runs/${run.run_id}/customers`}>
               Investigate customers
             </Link>
           </div>
           <div>
             <h3>Product explanations</h3>
-            <p className="muted">Style-level quality and targeting evidence with SKU support.</p>
+
             <Link className="button" to={`/runs/${run.run_id}/styles`}>
               Investigate styles
             </Link>
           </div>
           <div>
-            <h3>Evaluation boundary</h3>
-            <p className="muted">Simulated truth, error rates and model comparison live on a separate page.</p>
+            <h3>Evaluation</h3>
             {experiment ? (
               <Link className="button" to={`/experiments/${experiment.experiment_id}`}>
                 Review evaluation

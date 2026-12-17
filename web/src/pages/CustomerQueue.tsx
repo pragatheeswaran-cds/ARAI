@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api, newKey, queueExportUrl, type BulkReviewResult, type Customer, type CustomerFilters } from "../api";
 import { useSession, useWorkspace } from "../App";
-import { CustomerTable, SCORE_HELP, TAGS, tagLabel, type Selection } from "../components/CustomerTable";
-import { Callout, ErrorBox, PageTitle, Panel, Stat, label, number, percent, useLoad, useModelDetail } from "../components/ui";
+import { CustomerTable, TAGS, tagLabel, type Selection } from "../components/CustomerTable";
+import { ErrorBox, PageTitle, Panel, Stat, label, number, percent, useLoad, useModelDetail } from "../components/ui";
 import { GATE_HELP, GATE_LABEL, HISTORY_LABEL, STATE_LABEL, TIER_HELP, TIER_LABEL, snapshotDate } from "../derive";
 
 const COMPARISONS: Record<CustomerFilters["comparison"], string> = {
@@ -30,7 +30,7 @@ function EscalatedBand({ runId }: { runId: string }) {
         Escalated, awaiting an outcome: {number(items.length)}
         {band.data?.next_cursor ? "+" : ""} case(s)
       </h3>
-      <p className="small">An escalated case stays open until a lead records the investigation team's outcome and closes it.</p>
+
       <CustomerTable runId={runId} customers={items} fallback={fallback} compact />
     </div>
   );
@@ -43,10 +43,10 @@ function QueueTiles({ runId, version }: { runId: string; version: number }) {
   if (!tiers) return null;
   return (
     <div className="stats">
-      <Stat name="Cases in queue" value={number(tiers.CRITICAL + tiers.HIGH)} note="customers selected for review in this snapshot" />
-      <Stat name="Critical / High" value={`${number(tiers.CRITICAL)} / ${number(tiers.HIGH)}`} note="Critical: selected and in a detected ring" />
-      <Stat name="Medium" value={number(tiers.MEDIUM)} note="score 90 or above, not selected" />
-      <Stat name="Low" value={number(tiers.LOW)} note="every other ranked customer" />
+      <Stat name="Cases in queue" value={number(tiers.CRITICAL + tiers.HIGH)} help="Customers selected for review in this dataset." />
+      <Stat name="Critical / High" value={`${number(tiers.CRITICAL)} / ${number(tiers.HIGH)}`} help="Both are selected for review. Critical: also a member of a detected ring." />
+      <Stat name="Medium" value={number(tiers.MEDIUM)} help="Score 90 or above, not selected for review." />
+      <Stat name="Low" value={number(tiers.LOW)} help="Every other ranked customer." />
     </div>
   );
 }
@@ -211,8 +211,11 @@ export function CustomerQueue() {
 
   return (
     <>
-      <PageTitle title="Risk Queue">
-        Investigate high-risk customers and take action. Filters change what is shown; they never change a score or the run's review selection.
+      <PageTitle
+        title="Risk Queue"
+        help="Filters change what is shown; they never change a score or the run's review selection. Point at a column heading or a cell for the numbers behind it, and open the case for the evidence. Customers with fewer than three mature sale lines are not ranked; their evidence can still be opened."
+      >
+        Investigate high-risk customers and take action.
       </PageTitle>
       <QueueTiles runId={runId} version={version} />
       <EscalatedBand runId={runId} />
@@ -275,7 +278,7 @@ export function CustomerQueue() {
             </select>
           </label>
           {run?.previous_snapshot && (
-            <label title={`Against the previous snapshot of ${run.world_id}, cutoff ${snapshotDate(run.previous_snapshot.cutoff)}. The same customer keeps its identifier across snapshots.`}>
+            <label title={`Against the previous dataset, as of ${snapshotDate(run.previous_snapshot.cutoff)}. The same customer keeps its identifier across datasets.`}>
               History
               <select value={filters.history} onChange={(e) => set("history", e.target.value)}>
                 {(Object.keys(HISTORY_LABEL) as (keyof typeof HISTORY_LABEL)[]).map((value) => (
@@ -384,10 +387,9 @@ export function CustomerQueue() {
         </p>
         {!error && run && run.run_id === runId && canExport && (
           <p className="actions">
-            <a className="button" href={queueExportUrl(runId, filters)} download>
+            <a className="button" href={queueExportUrl(runId, filters)} download title="Every row of the current filters, for the returns-policy or service team. No note text is exported.">
               Export this view as CSV
-            </a>{" "}
-            <span className="small muted">every row of the current filters, for the returns-policy or service team; no note text is exported</span>
+            </a>
           </p>
         )}
         {error && <ErrorBox error={error} retry={() => load(null)} />}
@@ -396,7 +398,7 @@ export function CustomerQueue() {
             {view === "cleared"
               ? "No heavy returner outside the queue in this run."
               : run && run.run_id === runId && run.eligible_count === 0
-                ? "Nobody in this snapshot has three mature sale lines yet, so nobody is ranked or selected for review. Show all customers to see them."
+                ? "Nobody in this dataset has three mature sale lines yet, so nobody is ranked or selected for review. Show all customers to see them."
                 : "No customer matches. Clear the search or change a filter."}
           </div>
         )}
@@ -411,12 +413,7 @@ export function CustomerQueue() {
           </p>
         )}
       </Panel>
-      <Callout>
-        One line per case: point at a pattern, an amount, a return rate or a status for the numbers behind it, and open the case for the evidence.{" "}
-        {SCORE_HELP} Rank is the position in this batch. Tier is anchored to the queue and the next step is a stated rule over the run's
-        results, not a model output. Customers with fewer than three mature sale lines are not ranked; their evidence can still be opened.
-        {!detail && " Switch on Model detail (top right) to compare with the return-rate rule."}
-      </Callout>
+
     </>
   );
 }

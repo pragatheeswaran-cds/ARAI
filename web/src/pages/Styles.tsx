@@ -3,7 +3,7 @@ import { allPages, api, stylesExportUrl, type Returner, type Style } from "../ap
 import { useSession, useWorkspace } from "../App";
 import { BLUE, Donut, HBars, LineChart, SLATE, VBars } from "../components/charts";
 import { TierBadge } from "../components/CustomerTable";
-import { Badge, Callout, LoadState, PageTitle, Panel, Row, Stat, label, number, percent, rupees, useLoad } from "../components/ui";
+import { Badge, LoadState, PageTitle, Panel, Row, Stat, label, number, percent, rupees, useLoad } from "../components/ui";
 import { VERDICT, headlinePair, lowVolume } from "../derive";
 
 const STATES = ["all", "quality", "targeting", "mixed_or_uncertain", "no_elevated_signal", "insufficient_support", "no_return_evidence"] as const;
@@ -12,6 +12,9 @@ const tone = (state: Style["state"]) => (state === "targeting" || state === "mix
 const RISK = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" } as const;
 const RISK_HELP =
   "A stated rule over the style's own signals, not a model output: Critical is an abuse-target verdict with returners in a detected ring; High is an abuse-target or a mixed verdict; Medium is a quality verdict; Low is every other style.";
+
+const VERDICT_HELP =
+  "Quality issue: quality-reason share of 30% or more. Abuse target: at least three linked claimants and a linked-claim share of 7.5% or more. Mixed: both. Styles with fewer than 20 mature sale lines carry no verdict. Point at a verdict for what it means.";
 
 export function RiskBadge({ level }: { level: Style["risk_level"] }) {
   return <Badge text={RISK[level]} className={`tier-${level}`} title={RISK_HELP} />;
@@ -39,10 +42,10 @@ function ProductSummary({ styles }: { styles: Style[] }) {
   return (
     <>
       <div className="stats">
-        <Stat name="Total Styles" value={number(styles.length)} note="styles with sale lines in this snapshot" />
-        <Stat name="High-Risk Styles" value={number(risky)} note="Critical or High by the stated rule" />
+        <Stat name="Total Styles" value={number(styles.length)} help="Styles with sale lines in this dataset." />
+        <Stat name="High-Risk Styles" value={number(risky)} help={`Critical or High. ${RISK_HELP}`} />
         <Stat name="Overall Return Rate" value={percent(purchased ? requested / purchased : null)} note={`${number(requested)} of ${number(purchased)} units on mature lines`} />
-        <Stat name="Returns from Top 10% Returners" value={withBands ? percent(top / withBands, 0) : "n/a"} note="share of returned units, across styles" />
+        <Stat name="Returns from Top 10% Returners" value={withBands ? percent(top / withBands, 0) : "n/a"} help="Share of returned units that came from the top tenth of each style's returners, across styles." />
       </div>
       <div className="grid even">
         <Panel title="Top Categories by Return Rate">
@@ -94,7 +97,7 @@ function Headline({ styles, runId }: { styles: Style[]; runId: string }) {
             <Link to={`/runs/${runId}/styles/${pair.quality.style_id}`}>{pair.quality.name}</Link> <Verdict state="quality" />
           </h3>
           <p className="muted">
-            {line(pair.quality)}. {VERDICT.quality.sentence} Flagged returners: {percent(pair.quality.flagged_returner_share?.share, 0)}. Owner: {VERDICT.quality.owner}.
+            {line(pair.quality)}. Flagged returners: {percent(pair.quality.flagged_returner_share?.share, 0)}. Owner: {VERDICT.quality.owner}.
           </p>
         </div>
         <div>
@@ -102,7 +105,7 @@ function Headline({ styles, runId }: { styles: Style[]; runId: string }) {
             <Link to={`/runs/${runId}/styles/${pair.targeting.style_id}`}>{pair.targeting.name}</Link> <Verdict state="targeting" />
           </h3>
           <p className="muted">
-            {line(pair.targeting)}. {VERDICT.targeting.sentence} Flagged returners: {percent(pair.targeting.flagged_returner_share?.share, 0)}. Owner: {VERDICT.targeting.owner}.
+            {line(pair.targeting)}. Flagged returners: {percent(pair.targeting.flagged_returner_share?.share, 0)}. Owner: {VERDICT.targeting.owner}.
           </p>
         </div>
       </div>
@@ -120,15 +123,17 @@ export function StyleQueue() {
   const canExport = useSession().can("export");
   return (
     <>
-      <PageTitle title="Product / SKU Intelligence">
-        Understand product return behaviour and tell genuine product issues from styles that returns are aimed at. Rows are styles, with their
-        SKUs inside; a verdict describes the product evidence, never a customer.
+      <PageTitle
+        title="Product / SKU Intelligence"
+        help="Rows are styles, with their SKUs inside. A verdict describes the product evidence, never a customer; product evidence never clears a customer automatically."
+      >
+        Tell genuine product issues from styles that returns are aimed at.
       </PageTitle>
       {forPair && <ProductSummary styles={forPair} />}
       {forPair && <Headline styles={forPair} runId={runId} />}
       <Panel>
         <div className="filters">
-          <label>
+          <label title={state !== "all" ? VERDICT[state as Style["state"]].sentence : undefined}>
             Verdict
             <select value={state} onChange={(e) => setParams(e.target.value === "all" ? {} : { state: e.target.value }, { replace: true })}>
               <option value="all">All</option>
@@ -139,7 +144,7 @@ export function StyleQueue() {
               ))}
             </select>
           </label>
-          {state !== "all" && <span className="small">{VERDICT[state as Style["state"]].sentence}</span>}
+
           {canExport && (
             <a className="button" href={stylesExportUrl(runId, state)} download>
               Export
@@ -158,7 +163,9 @@ export function StyleQueue() {
                   <th scope="col" title={RISK_HELP}>
                     Risk Level
                   </th>
-                  <th scope="col">Verdict</th>
+                  <th scope="col" title={VERDICT_HELP}>
+                    Verdict
+                  </th>
                   <th scope="col">Return rate</th>
                   <th scope="col" title="The pooled return rate of the style's category, and how far the style's own (shrunk) rate is from it">
                     Category rate / deviation
@@ -218,10 +225,6 @@ export function StyleQueue() {
           </div>
         )}
       </Panel>
-      <Callout>
-        Quality issue: quality-reason share of 30% or more. Abuse target: at least three linked claimants and a linked-claim share of 7.5% or more. Mixed:
-        both. Styles with fewer than 20 mature sale lines carry no verdict. Product evidence never clears a customer automatically.
-      </Callout>
     </>
   );
 }
@@ -288,7 +291,7 @@ export function StyleDetailPage() {
       >
         {s ? (
           <>
-            {styleId} / {s.category} / {detail.skus.length} variant(s). <Verdict state={s.state} /> {VERDICT[s.state].sentence} Suggested owner: {VERDICT[s.state].owner}.
+            {styleId} / {s.category} / {detail.skus.length} variant(s) <Verdict state={s.state} /> Suggested owner: {VERDICT[s.state].owner}
           </>
         ) : (
           ""
@@ -303,12 +306,12 @@ export function StyleDetailPage() {
               value={percent(s.raw_return_rate)}
               note={`${number(s.requested_units)} of ${number(s.purchased_units)} units / expected ${percent(s.shrunk_return_rate)}${lowVolume(s) ? " / low volume: leans on the category" : ""}`}
             />
-            <Stat name="Mature sale lines" value={number(s.mature_sale_lines)} note="At least 20 needed for a verdict" />
-            <Stat name="Quality-reason share" value={percent(s.damage_share)} note="Carrier damage excluded / signal at 30%" />
-            <Stat name="Linked-claim share" value={percent(s.linked_claim_share)} note={`${s.linked_claimers} linked claimant(s) / signal at 3 claimants and 7.5%`} />
+            <Stat name="Mature sale lines" value={number(s.mature_sale_lines)} help="At least 20 are needed for a verdict." />
+            <Stat name="Quality-reason share" value={percent(s.damage_share)} help="Carrier damage excluded. The quality signal fires at 30%." />
+            <Stat name="Linked-claim share" value={percent(s.linked_claim_share)} help="The targeting signal fires at 3 linked claimants and 7.5%." note={`${s.linked_claimers} linked claimant(s)`} />
           </div>
           <div className="grid even">
-            <Panel title="Product vs. abuse reading" aside={<RiskBadge level={s.risk_level} />}>
+            <Panel title="Product vs. abuse reading" help="Written by fixed rules from the numbers on this page; no model writes it." aside={<RiskBadge level={s.risk_level} />}>
               <p>{s.assessment.summary}</p>
               <div className="grid even">
                 <div>
@@ -324,9 +327,11 @@ export function StyleDetailPage() {
                   </ul>
                 </div>
               </div>
-              <p className="small muted">Written by fixed rules from the numbers on this page; no model writes it.</p>
             </Panel>
-            <Panel title="Customer concentration">
+            <Panel
+              title="Customer concentration"
+              help="Share of returned units from the style's heaviest returners (cumulative; at least one account), and from everyone outside the top 10%. A high share from few accounts can mean returns aimed at the style."
+            >
               {s.concentration ? (
                 <>
                   <VBars
@@ -337,13 +342,9 @@ export function StyleDetailPage() {
                       value: band.share ?? 0,
                     }))}
                   />
-                  <p className="small muted">
-                    Share of returned units from the style's heaviest returners (cumulative; at least one account), and from everyone outside the top
-                    10%. A high share from few accounts can mean returns aimed at the style.
-                  </p>
                 </>
               ) : (
-                <p className="muted">Not stored for this run; score the snapshot again to see it.</p>
+                <p className="muted">Not stored for this run; score the dataset again to see it.</p>
               )}
             </Panel>
             <Panel title="Return rate by month">
@@ -359,19 +360,18 @@ export function StyleDetailPage() {
                   ]}
                 />
               ) : (
-                <p className="muted">{s.monthly ? "One month of mature sale lines: no trend to draw." : "Not stored for this run; score the snapshot again to see it."}</p>
+                <p className="muted">{s.monthly ? "One month of mature sale lines: no trend to draw." : "Not stored for this run; score the dataset again to see it."}</p>
               )}
             </Panel>
-            <Panel title="Who is returning it">
-              <Row name="Returners selected for review" note="A share of returners, not a statement about the product">
+            <Panel title="Who is returning it" help="Product evidence never clears a customer automatically, and a customer on this list is not thereby suspected.">
+              <Row name="Returners selected for review" help="A share of returners, not a statement about the product.">
                 {flagged ? `${flagged.numerator} of ${flagged.denominator} (${percent(flagged.share, 0)})` : "n/a"}
               </Row>
               <Row name="Returners in a ring">{s.ring_returners ?? "n/a"}</Row>
               <Row name="Distinct returners">{number(s.unique_returners)}</Row>
               <ReturnersTable returners={detail.returners} runId={runId} />
-              <Callout>Product evidence never clears a customer automatically, and a customer on this list is not thereby suspected.</Callout>
             </Panel>
-            <Panel title="Reasons given">
+            <Panel title="Reasons given" help="From the codebook; the customer's free text is never shown.">
               {s.reason_codes.length === 0 ? (
                 <p className="muted">No return request on mature lines.</p>
               ) : (
@@ -381,7 +381,7 @@ export function StyleDetailPage() {
                   </Row>
                 ))
               )}
-              <p className="muted">From the codebook; the customer's free text is never shown.</p>
+
             </Panel>
             <Panel title="When in the window">
               <Row name="Median return day" note="Days after delivery">
@@ -390,7 +390,7 @@ export function StyleDetailPage() {
               <Row name="Requests in the last five days of the window">{percent(s.share_in_last_five_days, 0)}</Row>
             </Panel>
             <Panel title="How risky the returners are">
-              <Row name="Median score of the returners" note="Training reference percentile; not a probability">
+              <Row name="Median score of the returners" help="Training reference percentile; not a probability.">
                 {s.median_returner_score === null ? "n/a" : s.median_returner_score.toFixed(1)}
               </Row>
               <Row name="Median score of the run's eligible customers">{run?.median_score === null || run?.median_score === undefined ? "n/a" : run.median_score.toFixed(1)}</Row>

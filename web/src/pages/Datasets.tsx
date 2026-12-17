@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, allPages, api, newKey, type Dataset, type Run } from "../api";
 import { useSession, useWorkspace } from "../App";
-import { Badge, Callout, ErrorBox, LoadState, PageTitle, Panel, Row, ist, label, number, shortId, useLoad } from "../components/ui";
+import { Badge, ErrorBox, LoadState, PageTitle, Panel, Row, ist, label, number, shortId, useLoad } from "../components/ui";
 import { seconds, snapshotDate, stepper } from "../derive";
 
 const TABLES = ["customer_master", "sku_master", "reason_code", "sales_order", "sales_order_line", "return_order", "return_order_line"];
@@ -44,7 +44,7 @@ function Upload({ onRegistered }: { onRegistered: () => void }) {
     try {
       const dataset = await api.registerDataset(form);
       setMessage(
-        `World ${dataset.world_id}, snapshot of ${snapshotDate(dataset.cutoff)}, is registered (${number(dataset.customer_count)} customers). Its content can no longer change; a later export of the same customers registers as a new snapshot of the same world.`,
+        `${dataset.world_id}, data as of ${snapshotDate(dataset.cutoff)}, is registered (${number(dataset.customer_count)} customers).`,
       );
       if (input.current) input.current.value = "";
       onRegistered();
@@ -57,7 +57,7 @@ function Upload({ onRegistered }: { onRegistered: () => void }) {
   return (
     <form onSubmit={submit}>
       <label>
-        Snapshot files: manifest.json and the seven operational CSV files
+        Dataset files: manifest.json and the seven operational CSV files
         <input ref={input} type="file" multiple accept=".csv,.json" onChange={() => setChosen(Array.from(input.current?.files ?? []).map((f) => f.name))} />
       </label>
       <ul className="checklist" aria-label="Required files">
@@ -70,10 +70,6 @@ function Upload({ onRegistered }: { onRegistered: () => void }) {
           );
         })}
       </ul>
-      <p className="small">
-        The files are validated on the server (columns, keys, references, money, chronology, hashes against the manifest). A snapshot that fails is
-        rejected whole with its reasons grouped by rule; nothing is repaired, quarantined or stored.
-      </p>
       <button className="primary" type="submit" disabled={busy}>
         {busy ? "Validating..." : "Validate and register"}
       </button>
@@ -111,7 +107,7 @@ function RunProgress({ run }: { run: Run }) {
 
 /** The run this page started, followed from accepted to its end: what is happening, then where its results are. */
 function ScoringNotice({ run, onClose }: { run: Run; onClose: () => void }) {
-  const name = `${run.world_id} snapshot ${snapshotDate(run.cutoff)}`;
+  const name = `${run.world_id} (${snapshotDate(run.cutoff)})`;
   const active = run.status === "queued" || run.status === "running";
   return (
     <div className="callout scoring-notice" role="status">
@@ -149,7 +145,7 @@ function RunRow({ run, onRetry, onCancel, manage }: { run: Run; onRetry: (run: R
       <td>
         {shortId(run.run_id, 14)}
         <small>
-          {run.world_id} snapshot {snapshotDate(run.cutoff)} / submitted {ist(run.created_at)}
+          {run.world_id} ({snapshotDate(run.cutoff)}) / submitted {ist(run.created_at)}
         </small>
       </td>
       <td>
@@ -268,7 +264,7 @@ export function Datasets() {
   const lastScored = (datasetId: string) => runs.find((run) => run.dataset_id === datasetId && run.status === "succeeded"); // newest first
   const score = (dataset: Dataset) => {
     const last = lastScored(dataset.dataset_id);
-    const name = `${dataset.world_id} snapshot ${snapshotDate(dataset.cutoff)}`;
+    const name = `${dataset.world_id} (${snapshotDate(dataset.cutoff)})`;
     if (last && !window.confirm(`${name} was already scored on ${ist(last.completed_at)}. Score it again? A new run is added; the earlier results stay.`)) return;
     void submit(dataset.dataset_id);
   };
@@ -282,7 +278,7 @@ export function Datasets() {
   }, [ready, checked.loading, checked.reload]);
   const scored = new Set(runs.map((run) => run.dataset_id)); // a dataset with a run is kept; the server refuses otherwise too
   const remove = async (dataset: Dataset) => {
-    if (!window.confirm(`Remove the registered snapshot of world ${dataset.world_id}? Its files are deleted; nothing was scored on it.`)) return;
+    if (!window.confirm(`Remove the registered dataset ${dataset.world_id} (${snapshotDate(dataset.cutoff)})? Its files are deleted; nothing was scored on it.`)) return;
     setError(null);
     try {
       await api.deleteDataset(dataset.dataset_id);
@@ -303,26 +299,28 @@ export function Datasets() {
 
   return (
     <>
-      <PageTitle title="Upload & score">
-        Register an operational snapshot, then score it with the active bundle. Scoring uses frozen artifacts; nothing is trained here.
+      <PageTitle title="Upload & score" help="Scoring uses the active bundle's frozen artifacts; nothing is trained here.">
+        Register a dataset, then score it.
       </PageTitle>
       <div className="grid">
-        <Panel title="Register a snapshot">
-          {manage ? <Upload onRegistered={datasets.reload} /> : <p className="muted">Registering and scoring snapshots need the admin role.</p>}
+        <Panel
+          title="Register a dataset"
+          help="The files are validated on the server (columns, keys, references, money, chronology, hashes against the manifest). A dataset that fails is rejected whole with its reasons grouped by rule; nothing is repaired, quarantined or stored. Once registered its content cannot change; a later export of the same customers registers as a new dataset of the same source."
+        >
+          {manage ? <Upload onRegistered={datasets.reload} /> : <p className="muted">Registering and scoring datasets need the admin role.</p>}
         </Panel>
-        <Panel title="Scoring readiness">
+        <Panel
+          title="Scoring readiness"
+          help="A run keeps the dataset and the bundle it was submitted with, whatever is promoted later. A failed or interrupted run publishes nothing; retry creates a new run with the same bindings."
+        >
           <Row name="Service">{health ? "Reachable" : checked.loading ? "Checking..." : "Not reachable"}</Row>
-          <Row name="Scoring bundle" note="A run binds this bundle when it is submitted">
+          <Row name="Scoring bundle" help="A run binds this bundle when it is submitted.">
             {!health ? "unknown" : !ready ? "None valid: scoring blocked" : health.model_kind === "baseline_fallback" ? "Return-rate baseline" : `Promoted ${label(health.model_kind ?? "")} model`}
           </Row>
-          <Row name="Scoring worker" note="Runs wait in the queue until a worker takes them">
+          <Row name="Scoring worker" help="Runs wait in the queue until a worker takes them.">
             {!health ? "unknown" : workerState(health.worker_seconds_since_seen)}
           </Row>
           <Row name="Runs waiting or being scored">{health ? number(health.queue_depth) : "unknown"}</Row>
-          <Callout>
-            A run keeps the dataset and the bundle it was submitted with, whatever is promoted later. A failed or interrupted run publishes nothing;
-            retry creates a new run with the same bindings.
-          </Callout>
         </Panel>
       </div>
       {error && <ErrorBox error={error} />}
@@ -336,7 +334,7 @@ export function Datasets() {
             <table>
               <thead>
                 <tr>
-                  <th scope="col">World / snapshot</th>
+                  <th scope="col">Source / data as of</th>
                   <th scope="col">Customers</th>
                   <th scope="col">History / cutoff</th>
                   <th scope="col">Validation</th>

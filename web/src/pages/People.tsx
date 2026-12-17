@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, api, type AdminUser, type AuthEvent, type AuthEventKind, type Role } from "../api";
 import { useSession } from "../App";
-import { Badge, Callout, ErrorBox, LoadState, PageTitle, Panel, ist, label, useLoad, type Loaded } from "../components/ui";
+import { Badge, ErrorBox, LoadState, PageTitle, Panel, ist, label, useLoad, type Loaded } from "../components/ui";
 import { PASSWORD_MIN_LENGTH } from "./Account";
 
 type Action = "disable" | "enable" | "end-sessions";
@@ -136,12 +136,12 @@ function AccountForm({ edit, selfId, onDone, onCancel }: { edit: AccountEdit; se
       </p>
       {edit.kind === "add" && (
         <>
-          <label>
-            User name (what they type to sign in: letters, digits, dot, dash, underscore)
+          <label title="What they type to sign in: letters, digits, dot, dash, underscore.">
+            User name
             <input value={username} maxLength={50} autoCapitalize="none" spellCheck={false} autoComplete="off" required onChange={(event) => setUsername(event.target.value)} />
           </label>
-          <label>
-            Name shown on notes and decisions (optional; the user name when empty)
+          <label title="Shown on notes and decisions; the user name when empty.">
+            Display name (optional)
             <input value={displayName} maxLength={100} autoComplete="off" onChange={(event) => setDisplayName(event.target.value)} />
           </label>
         </>
@@ -149,8 +149,8 @@ function AccountForm({ edit, selfId, onDone, onCancel }: { edit: AccountEdit; se
       {edit.kind !== "password" && <RolePicks value={roles} onChange={setRoles} />}
       {edit.kind === "roles" && edit.user.user_id === selfId && <p className="small muted">You cannot take the admin role from your own account.</p>}
       {needsPassword && (
-        <label>
-          {edit.kind === "add" ? "First password" : "New password"} (at least {PASSWORD_MIN_LENGTH} characters; you pass it on, it is not shown again)
+        <label title="You pass it on to the person; it is not shown again.">
+          {edit.kind === "add" ? "First password" : "New password"} (at least {PASSWORD_MIN_LENGTH} characters)
           <input type={shown ? "text" : "password"} value={password} maxLength={200} autoComplete="new-password" spellCheck={false} required onChange={(event) => setPassword(event.target.value)} />
         </label>
       )}
@@ -205,14 +205,16 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
     setError(null);
   };
   return (
-    <Panel title="People">
-      <Callout>
-        {accounts
+    <Panel
+      title="People"
+      help={
+        accounts
           ? "People sign in with a user name and a password kept by ARAI. Add a person here, set their roles, or give them a new password to pass on; a password you set must be replaced by the person at their next sign-in. Passwords are stored only as a hash and are never shown."
           : me.auth_mode === "oidc"
             ? "Roles come from Keycloak groups (arai-viewers, arai-reviewers, arai-approvers, arai-admins) and are read at each sign-in. Change them in Keycloak; to apply a change before the person's session ends, end their sessions here. Roles are not edited in ARAI."
-            : "Roles come from the development login's list (AUTH_DEV_USERS) and are read at each sign-in. On a shared deployment they come from Keycloak groups. Roles are not edited in ARAI."}
-      </Callout>
+            : "Roles come from the development login's list (AUTH_DEV_USERS) and are read at each sign-in. On a shared deployment they come from Keycloak groups. Roles are not edited in ARAI."
+      }
+    >
       {accounts && (
         <p className="actions">
           <button
@@ -395,8 +397,10 @@ function SignInLog({ people, version }: { people: AdminUser[]; version: number }
     }
   };
   return (
-    <Panel title="Sign-in log">
-      <p className="small">Append only: sign-ins, sign-outs, ended sessions, refused requests, exports, role changes, new accounts, password changes and the actions above. Never a password.</p>
+    <Panel
+      title="Sign-in log"
+      help="Append only: sign-ins, sign-outs, ended sessions, refused requests, exports, role changes, new accounts, password changes and the actions above. Never a password."
+    >
       <div className="filters">
         <label>
           What
@@ -474,8 +478,11 @@ export function PeopleAndAccess() {
   }
   return (
     <>
-      <PageTitle title="People & access">
-        Everyone who has signed in or has an account, their roles and where each comes from, and the append-only sign-in log. An admin can disable a person or end their sessions; nobody reviews from here.
+      <PageTitle
+        title="People & access"
+        help="Everyone who has signed in or has an account, their roles and where each comes from, and the append-only sign-in log. An admin can disable a person or end their sessions; nobody reviews from here."
+      >
+        Accounts, roles and the sign-in log.
       </PageTitle>
       <People
         users={people}
