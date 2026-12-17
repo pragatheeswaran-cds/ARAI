@@ -54,7 +54,8 @@ cd web; npm test; npx tsc --noEmit; cd ..
 
 ## 3. Browser walkthrough (the main item)
 
-Needs step 0 complete and the server running. Uses Edge, headless.
+Needs step 0 complete and the server running. Uses Edge, headless. It took about 3 minutes before the rewrite;
+with more checks now, allow a little longer.
 
 ```powershell
 uv run --no-sync python tests\e2e\walkthrough.py
@@ -143,6 +144,11 @@ Known open items from 17 Dec (not defects to re-report):
 
 - The walkthrough of step 3 writes a new set to `reports\ui\<today's date>\`. Once it passes, that folder is the new
   reference set.
+- Fallback, if the walkthrough cannot be made to pass: take them by hand. This needs no Python, only a browser and
+  a sign-in on https://arai-demo.duckdns.org (or on the local instance of step 0). Open each screen the demo script
+  shows, at a window about 1366 pixels wide, and save the images into `reports\ui\<today's date>\` under the names
+  the demo script uses. Looking does not change anything; starting or deciding a case, or uploading, on the live
+  demo is recorded in its database.
 - [ ] In `docs\demo-script.md`, point the screenshot references at the new folder and file names, and remove the
       "earlier layout" notes.
 - [ ] Remove the "retake the screenshots" line from the 17 Dec update in `pendings.md`.
