@@ -2,9 +2,11 @@
 
 Commands are for PowerShell, run from the repository root
 (`F:\projects\Adaptive_Return_Abuser_Intelliengence`), on branch `main`, which contains every earlier branch
-(`git fetch origin; git checkout main`). On it the screens follow the Penpot
-design of 21 Nov 2026 and the review workflow is Open, In Review, Escalated, Closed (decisions AM-76 to AM-78; what
-differs from the design is listed in `records\2026-11-21-penpot-coverage-checklist.md`).
+(`git fetch origin; git checkout main`). On it the screens are those of the revamp of 17 Dec 2026 (section 4.2: one
+Cases workspace, a case page with tabs, Datasets as upload, score, view results), which replaced the screens built
+from the Penpot design of 21 Nov 2026 (`records\2026-11-21-penpot-coverage-checklist.md` describes those earlier
+screens). The review workflow is that of decisions AM-76 to AM-78; on screen a case reads Not started, In Review,
+Escalated or Closed.
 
 The application serves experiment 4 (EXP-20261005-04). Its data, bundles and local database are in
 `data\EXP-20261005-04\` (`artifacts`, `private`, `postgres`). The folders `data\artifacts`, `data\private` and
@@ -52,8 +54,9 @@ uv run arai local                                  # http://127.0.0.1:8000
 uv run --no-sync python scripts\history_demo.py --load
 ```
 
-Then open http://127.0.0.1:8000 and choose a person. The Dashboard should show W5401 with 5,676 customers scored
-and 284 in the queue. To check everything: section 5 ("Full check before a demonstration").
+Then open http://127.0.0.1:8000 and choose a person. The header should read Cases in queue 284 of 284 budget and the
+Dashboard's tile In the review queue 284; with **Model detail** ticked in the header it also reads Source W5401 and
+Customers scored 5,676. To check everything: section 5 ("Full check before a demonstration").
 
 **Who you can sign in as.** Two ways, with the same six people and roles:
 
@@ -119,7 +122,7 @@ add `--no-sync` after `uv run` while an instance is running (section 5).
 | Sign in through Keycloak (single sign-on), rehearse it with the development Keycloak | `AUTH_MODE=oidc` and the `OIDC_*` settings; `docker compose --profile sso up -d keycloak` | 2.6 |
 | See who has signed in, disable a person, end their sessions, read the sign-in log (admin) | **People & access** in the navigation | 2.7 |
 | **Load data** | | |
-| Register and score W5401 in the browser | Configuration (Datasets & runs): choose the eight files, Validate and register, Score with the active bundle | 4 |
+| Register and score W5401 in the browser | **Datasets** (as Admin): choose or drop the eight files, Validate and register, Score with the active bundle | 4 |
 | The same from the terminal | the two `curl.exe` calls in section 4; or `uv run arai register data\EXP-20261005-04\artifacts\worlds\W5401\operational` | 4 |
 | W5401 month by month for a year (the same customers on eleven earlier cutoffs) | `uv run arai snapshot W5401 --as-of 2025-10-09 2025-11-09 2025-12-09 2026-01-09 2026-02-09 2026-03-09 2026-04-09 2026-05-09 2026-06-09 2026-07-09 2026-08-09` | 4.1 |
 | Only some months (any dates after 10 Sep 2025 and before 9 Sep 2026) | `uv run arai snapshot W5401 --as-of 2026-07-09 2026-08-09` | 4.1 |
@@ -289,7 +292,8 @@ open: the server runs until you stop it. This one process is the database, the A
 UI. To use another port: `uv run arai local --port 8010`.
 
 On an empty database (first start on a machine, or after a clean-up in section 2.4) register and score the demonstration world
-once (section 4). Afterwards the Dashboard shows 5,676 eligible customers and 284 selected for world W5401.
+once (section 4). Afterwards the header reads Cases in queue 284 and, with Model detail ticked, Source W5401 and
+Customers scored 5,676.
 
 **Stop**
 
@@ -315,7 +319,7 @@ Stop, then start. Runs, their results and review notes are kept in the database 
 registered snapshots and model bundles are kept as files in `data\EXP-20261005-04\artifacts`.
 
 If a scoring run was in progress when the server stopped, it shows as **interrupted** after the restart and
-publishes nothing. Use **Retry** on the Datasets & runs page (**Configuration** in the sidebar). A run you cancelled yourself shows as **cancelled**
+publishes nothing. Use **Retry** on its row under "3. View results" of the **Datasets** page. A run you cancelled yourself shows as **cancelled**
 and offers no retry.
 
 ### 2.2 The baseline rehearsal instance (port 8011)
@@ -524,6 +528,7 @@ accounts and passwords (section 2.8), where the admin adds people, sets their ro
 
 | Action | What it does |
 |---|---|
+| **Manage** | The one button on a person's row; it opens "Manage <name>" with the actions below. |
 | **Disable** | Ends every session of the person now, stops their bearer tokens and refuses their next sign-in. Use it when someone leaves or a laptop is lost. An admin cannot disable themselves. |
 | **Enable** | Lets a disabled person sign in again; the sessions ended by the disable stay ended. |
 | **End sessions** | Signs the person out everywhere now; they may sign in again, with their roles read afresh. Use it after changing someone's Keycloak groups so the change applies at once. |
@@ -550,16 +555,16 @@ $env:AUTH_INITIAL_PASSWORD = "<an initial password>"
 uv run arai local                                  # open http://127.0.0.1:8000, sign in as Admin, choose your own password
 ```
 
-Then, as Admin, open People & access and give Asha and Priya a password each (**New password**); each of them chooses
+Then, as Admin, open People & access and give Asha and Priya a password each (**Manage** on the row, **New password**); each of them chooses
 their own at the first sign-in.
 
 | What | How |
 |---|---|
 | The first accounts | `AUTH_PASSWORD_USERS` (the format of `AUTH_DEV_USERS`) with `AUTH_INITIAL_PASSWORD`. They are created at start **only when they do not exist yet**; a restart never resets a password or a role. The initial password opens **only the accounts with the admin role**, and the admin must replace it at the first sign-in; the other accounts cannot sign in until an admin gives each a password. A persona of the development login with the same name becomes the account and keeps its notes and decisions |
 | Add a person | People & access, **Add a person**: user name, the name shown on notes, roles, a first password. Pass the password on; the person must choose their own at the first sign-in |
-| A forgotten password, or a locked account | People & access, **New password** on the person's row. Their sessions end, the lock is lifted, and they choose their own again at the next sign-in |
-| Change roles | People & access, **Roles**. In force at the person's next request. An admin cannot take the admin role from their own account, and one active admin always remains |
-| Change your own password | Profile (the person icon), **Change password**: the current one, then the new one twice. Your other sessions are signed out |
+| A forgotten password, or a locked account | People & access, **Manage** on the person's row, **New password**. Their sessions end, the lock is lifted, and they choose their own again at the next sign-in |
+| Change roles | People & access, **Manage**, **Roles**. In force at the person's next request. An admin cannot take the admin role from their own account, and one active admin always remains |
+| Change your own password | **Profile** (at the foot of the sidebar), **Change password**: the current one, then the new one twice. Your other sessions are signed out |
 | Rules for a password | 12 to 200 characters, not containing the account's name, different from the current one. No composition rule |
 | Wrong passwords | The same answer for a name without an account and a wrong password. Ten wrong passwords in a row lock the name for five minutes (also from the Change password form, which then signs that session out). Anyone can cause such a lock by guessing; it passes by itself, and **New password** lifts it at once |
 | Sessions from before | A session of the development login is not served once the instance signs in with passwords: everyone signs in again |
@@ -653,10 +658,13 @@ Supabase; `arai db-clean` works against it through the same `DATABASE_URL`.
 
 Only needed on an empty database of the product instance; the baseline rehearsal registers and scores the world by itself.
 
-**In the browser:** open **Configuration** (the Datasets & runs page), choose the eight files in
-`data\EXP-20261005-04\artifacts\worlds\W5401\operational` (`manifest.json` and the seven `.csv` files), press
-**Validate and register**, then **Score with the active bundle**. Scoring 10,000 customers takes about 12
-seconds; the page updates by itself. Smaller snapshots for trying the flow by hand, including a snapshot pair and a
+**In the browser:** sign in as Admin (uploading and scoring need the admin role) and open **Datasets**. Under
+"1. Upload a dataset" drop or choose the eight files in
+`data\EXP-20261005-04\artifacts\worlds\W5401\operational` (`manifest.json` and the seven `.csv` files; the checklist
+"Required files" ticks each one), press **Validate and register**, then **Score it now**, or **Score with the active
+bundle** on the dataset's row under "2. Score". Scoring 10,000 customers takes about 12
+seconds; the page updates by itself, and **View results** on the run's row under "3. View results" opens its review
+queue. Smaller snapshots for trying the flow by hand, including a snapshot pair and a
 rejected one, are under `samples\` (`samples\README.md`).
 
 **From the terminal** (same thing through the API, signed in as Admin as in section 2.5; change the port to 8080 for
@@ -729,27 +737,38 @@ Expected, month by month (customers in the snapshot / eligible, that is ranked /
 | 6,210 / 0 / 0 | 6,585 / 621 / 32 | 6,953 / 2,467 / 124 | 7,319 / 3,210 / 161 | 7,709 / 3,670 / 184 | 8,067 / 3,955 / 198 | 8,447 / 4,272 / 214 | 8,802 / 4,555 / 228 | 9,152 / 4,840 / 242 | 9,502 / 5,119 / 256 | 9,791 / 5,408 / 271 | 10,000 / 5,676 / 284 |
 
 In October nobody is ranked yet: after one month of history no customer has the three mature sale lines the model
-needs, and the queue says so. The case's History tab lists every month. On the September Overview a panel **Since the
-previous snapshot of W5401 (09 Aug 2026)** reading 249 also in the previous queue, 35 new, 22 left, 2 decided on an
-earlier snapshot. The review workflow runs per snapshot: a case decided in August is a new case in September, with
+needs, and the queue says so. The case's History tab lists every month. On the September Dashboard, under **More** at
+the foot of the page, a panel **Since the previous dataset (09 Aug 2026)** reading 249 also in the previous queue, 35
+new to the queue, 22 left the queue, 2 closed on an earlier dataset (on screen a snapshot is a dataset, and its
+cutoff reads "Data as of"). The review workflow runs per snapshot: a case decided in August is a new case in September, with
 the August decision shown on it. `db-clean --all --world W5401` removes every snapshot's runs and notes together.
 
 ---
 
 ### 4.2 The screens, the workflow and the new data columns
 
-**Screens.** The sidebar lists Dashboard, Risk Queue, Investigations, Customers, Network Graph, Products / SKU,
-Analytics (the evaluation), Configuration (datasets and runs), Audit Log and, for an admin, People & access. The top
-bar has the notification bell, the Profile link and Sign out.
+**Screens** (as revamped on 17 Dec 2026). The sidebar lists Dashboard, Cases, Products / SKU, Analytics (the
+evaluation), Datasets, Audit log and, for an admin, People & access; at its foot are the signed-in person, **Profile**
+and **Sign out**. The header has the **Data as of** switcher (the scored snapshots of the world, called datasets on
+screen), the run strip (Cases in queue, Scored), the **Model detail** tick box and the notification bell. Cases has
+four views: Review queue, My cases, All customers and Linked groups; the earlier Risk Queue, Investigations, Customers
+and Network Graph pages are these views, and their addresses redirect to them. A case opens on its own page (the
+progress steps, five figures of the customer, and the tabs Evidence, Linked accounts, History, Notes, Returns).
+Datasets is three steps on one page: 1 Upload, 2 Score, 3 View results. **Model detail** adds what an analyst reads:
+run and bundle identifiers, points behind the score, the threshold slider, the return-rate rule's rank in the queue
+and the comparison with the rule on the Dashboard; it is off until ticked and remembered by the browser. On screen a
+ring is a "coordinated group".
 
-**Workflow.** A case is Open, In Review, Escalated or Closed. A reviewer opens it and presses **Clear Case** or
-**Escalate Case**; a person with the approver role (the lead) presses **Close: confirmed** or **Close: not
-confirmed** on an escalated case. In the Risk Queue a reviewer can tick several cases and Open, Clear or Escalate
-them with one note. Reviews written under the earlier approve and reject workflow stay readable.
+**Workflow.** A case is Not started, In Review, Escalated or Closed. A reviewer presses **Start review**, then
+**Clear or escalate**, which opens the decision panel beside the evidence with **Clear case** and **Escalate case**;
+a person with the approver role (the lead) presses **Record the outcome** and **Close: confirmed** or **Close: not
+confirmed** on an escalated case. Every action needs a note. In the Review queue a reviewer can tick several cases and
+**Start review**, **Clear cases** or **Escalate cases** with one note. Reviews written under the earlier approve and
+reject workflow stay readable.
 
 **Runs scored before this branch.** Daily trends, channels, categories and the per-style aggregates are stored when a
 snapshot is scored. A run scored earlier shows the dashboard's counts and a note that the trends are missing. Score
-the snapshot again (Configuration, **Score with the active bundle**, or the `curl.exe` call of section 4) to fill
+the snapshot again (Datasets, **Score again**, or the `curl.exe` call of section 4) to fill
 them; the earlier run and its notes stay. Schema versions 14 and 15 are applied when the instance starts.
 
 **Region, email and phone.** `customer_master` has three optional columns since data contract 1.2 (AM-78). The worlds
@@ -761,12 +780,12 @@ uv run arai generate --seed 5601 --customers 10000     # a new world W5601N10000
 uv run arai register data\EXP-20261005-04\artifacts\worlds\W5601N10000\operational
 ```
 
-Score it from **Configuration**; the Customers page then shows each customer's email, phone and region, and the
-search finds a customer by any of them. Every email is at example.com and every phone number starts with 5, which no
+Score it from **Datasets**; the All customers view of Cases then shows each customer's email, phone and region under
+the case, the case page shows them under its title, and the search finds a customer by ID, email or phone. Every email is at example.com and every phone number starts with 5, which no
 Indian mobile number does. None of the three is a model input.
 
 **Links through a phone or a mailbox.** On a snapshot that carries contact details, the linked accounts, the groups,
-the rings and the Network Graph also use a shared phone number and a shared mailbox: any two shared identifier types
+the rings (coordinated groups on screen) and the Linked groups view also use a shared phone number and a shared mailbox: any two shared identifier types
 out of five (address, device, payment method, phone, mailbox) link two accounts, so a shared phone alone links nobody
 and every link the three order identifiers gave is kept. This is evidence for the analyst only (decision AM-79). The
 model still reads the three order identifiers, so scores, ranks and the selection are the same with or without the
@@ -800,8 +819,9 @@ Expected:
 curl.exe -s http://127.0.0.1:8000/api/v1/runs       # the latest run should be "succeeded"
 ```
 
-Then open http://127.0.0.1:8000, sign in (section 2.5, for example as Ravi): the Dashboard should show 5,676 eligible customers and 284 selected for world
-W5401 (the 9 September snapshot), and with the snapshots of section 4.1 the panel comparing it with 9 August.
+Then open http://127.0.0.1:8000, sign in (section 2.5, for example as Ravi): the header should read Data as of 09 Sep 2026 and Cases in queue 284 (with
+Model detail ticked: Source W5401, Customers scored 5,676), and with the snapshots of section 4.1 the Dashboard has,
+under More, the panel comparing it with 9 August.
 
 ### Full check before a demonstration
 
@@ -819,7 +839,7 @@ uvx ruff@0.16.8 check src tests scripts              # "All checks passed!"
 
 # 3. Browser walkthrough of the running application (needs the server up with W5401 and its snapshots of section 4.1
 #    scored; uses Edge, headless; it signs in as Admin, Ravi and Arjun through the development login)
-uv run --no-sync python tests\e2e\walkthrough.py     # "71 of 71 checks passed"
+uv run --no-sync python tests\e2e\walkthrough.py     # "N of N checks passed" (see the note below)
 
 # 4. Baseline-fallback check (starts its own temporary instance on port 8011: stop the baseline rehearsal first)
 uv run --no-sync python tests\e2e\fallback_check.py  # "11 of 11 checks passed"
@@ -832,8 +852,11 @@ uv run --no-sync python tests\e2e\vm_devlogin_check.py  # "13 of 13 checks passe
 Use `uv run --no-sync` while the server is running: plain `uv run` may try to refresh the environment and fail
 with "file is being used by another process".
 
-The walkthrough writes one review note on the top-ranked customer each time it runs (as Ravi), and opens and escalates
-the first case still marked Open, as Ravi; so each run leaves one more case escalated. Notes are append only, so they accumulate; that is expected. The fallback check
+`tests\e2e\walkthrough.py` was updated to the new navigation on 2026-12-17 but has not been run since; the count it
+prints ("71 of 71" before that update) and the behaviour described next are therefore unconfirmed for the new screens.
+
+The walkthrough writes one review note on the top-ranked customer each time it runs (as Ravi), and starts and escalates
+the first case still Not started, as Ravi; so each run leaves one more case escalated. Notes are append only, so they accumulate; that is expected. The fallback check
 scores W2001 where that world exists and W5401 otherwise (or the world named on its command line).
 
 Screenshots and results from steps 3 to 5 are written to `reports\ui\<today's date>\`.
@@ -892,7 +915,7 @@ or 5301-5305, and never a world of an earlier experiment (the command refuses th
 | A run warns that the scoring code differs from the published bundle | code changed after `arai publish` | `uv run --no-sync arai publish --demo-world W5401`, restart, score again |
 | `arai publish` says the feature code no longer reproduces the training features | `features.py` changed in a way that changes values | restore the code, or train a new experiment on fresh seeds |
 | Banner: baseline only, on port 8000 | no promoted model is active | `uv run --no-sync arai publish --demo-world W5401`, then restart (on port 8011 the banner is the point) |
-| Evaluation page is empty after `arai publish` | the report is loaded into the database when the worker starts | restart (local), or `docker compose restart worker` |
+| Analytics page is empty after `arai publish` | the report is loaded into the database when the worker starts | restart (local), or `docker compose restart worker` |
 | `web/dist is missing` at start | UI not built | `cd web; npm install; npm run build` |
 | Docker: `POSTGRES_PASSWORD is missing a value` | no `.env` | copy `.env.example` to `.env` and set it |
 | `DATABASE_URL is not set` from `arai db-migrate`, `serve` or `worker` | the commands read the environment, not `.env` | export it first (section 3.2, step 3) |
@@ -1193,8 +1216,10 @@ curl.exe -s https://arai-demo.duckdns.org/api/v1/health                      # a
 curl.exe -s https://arai-demo.duckdns.org/api/v1/openapi.json | Select-String '"version": ?"3.3.0"'
 ```
 
-Open https://arai-demo.duckdns.org: the dark top bar and the sidebar with Dashboard, Risk Queue, Investigations and
-the rest should show. Runs scored by an earlier release stay readable, with two limits: their Dashboard says the
+Open https://arai-demo.duckdns.org and sign in: on the release of that date the dark top bar and the sidebar with
+Dashboard, Risk Queue, Investigations and the rest showed. On a release with the screens of 17 Dec 2026 (section 4.2)
+look for the sidebar with Dashboard, Cases, Products / SKU, Analytics, Datasets and Audit log, and the header with
+Data as of and Cases in queue. Runs scored by an earlier release stay readable, with two limits: their Dashboard says the
 trends are missing (they were scored before the daily figures were stored), and their reviews are those of the
 earlier workflow, shown as Escalated or Closed.
 
@@ -1215,8 +1240,9 @@ sudo docker compose -f docker-compose.yml -f deploy/aws/compose.vm.yml exec -T a
 uv run --no-sync python scripts\history_demo.py --load --base-url https://arai-demo.duckdns.org
 ```
 
-Afterwards the Dashboard should show W5401 with 5,676 customers scored, 284 in the queue (86 Critical, 198 High) and
-the panel "Since the previous snapshot of W5401 (09 Aug 2026)".
+Afterwards the header should read Cases in queue 284 (with Model detail ticked: Source W5401, Customers scored
+5,676), the Dashboard's Risk level panel 86 Critical and 198 High, and under More at the foot of the Dashboard the
+panel "Since the previous dataset (09 Aug 2026)" should show.
 
 Going back: the previous release is not kept on the VM, which is why step 1 keeps it in the bucket. Copy
 `release/arai-<commit>.tar.gz` over `release/arai.tar.gz` and repeat step 3 (the October release is

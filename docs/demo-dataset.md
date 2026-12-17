@@ -7,7 +7,7 @@ and 4.2).
 
 | What the demonstration shows | Where it comes from |
 |---|---|
-| Dashboard, Risk Queue, Investigations, Customers, Network Graph, Products / SKU, Analytics, Audit Log | W5401, the 9 Sep 2026 snapshot, scored (steps 2 and 4) |
+| Dashboard, Cases (Review queue, My cases, All customers, Linked groups), the case page, Products / SKU, Analytics, Audit log | W5401, the 9 Sep 2026 snapshot, scored (steps 2 and 4) |
 | A customer's history month by month, and the September queue compared with August | the eleven earlier snapshots of W5401 (steps 3 and 4) |
 | Cases decided on an earlier snapshot and back in the queue | the three August outcomes written by `scripts\history_demo.py` (step 4) |
 | A customer's email, phone and region, and accounts linked by a shared phone or mailbox | a second world, W5601N10000 (step 5); W5401 was written before these columns existed |
@@ -81,8 +81,10 @@ The last line it prints must read `Since the previous snapshot (2026-08-09): 249
 
 Open http://127.0.0.1:8000 and choose a person. You should see:
 
-- the Dashboard of W5401 with 5,676 customers scored and 284 in the queue (86 Critical, 198 High);
-- twelve snapshots under Configuration, each with a scored run;
+- the header reading Cases in queue 284 (with **Model detail** ticked: Source W5401, Customers scored 5,676), and on
+  the Dashboard's Risk level panel 86 Critical and 198 High;
+- twelve snapshots (datasets on screen) under Datasets, each with a scored run, and the same twelve in the header's
+  **Data as of** switcher;
 - W5401-C08645 (confirmed after escalation on the August snapshot) and W5401-C07084 (cleared in August) back in the
   September queue as new cases, each with the August decision on its history.
 
@@ -104,8 +106,9 @@ uv run arai generate --seed 5601 --customers 10000     # W5601N10000, a seed no 
 uv run arai register data\EXP-20261005-04\artifacts\worlds\W5601N10000\operational
 ```
 
-Score it from **Configuration** (**Score with the active bundle**). The Customers page then shows each customer's
-email, phone and region, and the search finds a customer by any of them. Every email is at example.com and every phone
+Score it from **Datasets** (**Score with the active bundle**). The All customers view of Cases then shows each
+customer's email, phone and region, the case page shows them under its title, and the search finds a customer by ID,
+email or phone. Every email is at example.com and every phone
 number starts with 5, which no Indian mobile number does.
 
 ## Start again

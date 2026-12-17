@@ -19,23 +19,26 @@ Existing code/synthetic-data assets remain preserved; the final package bundles 
 ## Code
 
 The latest work is on `main` (merged from `penpot-implementation` on 22 Nov 2026). It holds everything up to the
-deployment work and the screens of the Penpot design:
+deployment work and the screens as revamped on 17 Dec 2026 (they replaced the screens built from the Penpot design):
 
 | Screen | What it is for |
 |---|---|
-| Dashboard | Returns, the suspected return rate and the suspected loss trend for a chosen period; risk levels, patterns and channels |
-| Risk Queue | The cases of a run with their risk level (Critical, High, Medium, Low), patterns and status; open, clear or escalate one or many |
-| Investigations | The cases you have open |
-| Customers | Customer Intelligence: one customer's orders, returns, reasons, peers and linked accounts |
-| Network Graph | Groups of accounts that share an address, a device or a payment method and, where the data carries them, a phone number or a mailbox |
-| Products / SKU | Styles with their risk level, return rate against the category, customer concentration and a rule-based reading |
+| Dashboard | Return rate and refunds of the dataset, the review queue and how far its review is, refunds by where the customer's review stands, risk levels, case progress and patterns; under More, returns over time, channels and what changed since the previous dataset |
+| Cases, Review queue | The cases selected for review with their level (Critical, High, Medium, Low), patterns, status and next step; start, clear or escalate one or many |
+| Cases, My cases | The cases you hold |
+| Cases, All customers | Every customer of the dataset, in the queue or not, found by ID, email or phone |
+| Cases, Linked groups | Groups of accounts that share an address, a device or a payment method and, where the data carries them, a phone number or a mailbox |
+| Case page | One case: its progress, five figures of the customer and the tabs Evidence, Linked accounts, History, Notes and Returns; decisions in a panel beside the evidence |
+| Products / SKU | Styles with a rule-based reading (Quality issue, Customer-driven, Normal), return rate against similar styles and the returners in the review queue |
 | Analytics | The evaluation of the model on simulated test worlds |
-| Configuration | Datasets and runs: register a snapshot and score it |
-| Audit Log | Who opened, cleared, escalated or closed which case |
+| Datasets | Upload a dataset (a snapshot), score it, view the results |
+| Audit log | Who started, cleared, escalated or closed which case |
 | Profile, bell | Your account as the sign-in gives it; what happened on your cases |
 
-A case goes Open, In Review, Escalated, Closed: an analyst clears it or escalates it, and a lead closes an escalated
-case as confirmed or not confirmed (decision AM-76). Where the product differs from the Penpot boards, and why, is in
+A case goes Not started, In Review, Escalated, Closed: an analyst clears it or escalates it, and a lead closes an
+escalated case as confirmed or not confirmed (decision AM-76). **Model detail** in the header adds the run and bundle
+identifiers, the points behind a score and the comparison with the return-rate rule. The earlier screens of the Penpot
+design, and where they differed from its boards, are described in
 [records/2026-11-21-penpot-coverage-checklist.md](records/2026-11-21-penpot-coverage-checklist.md).
 
 **New to the project and about to present it?** [docs/implementation-hands-on.md](docs/implementation-hands-on.md) walks
@@ -117,7 +120,7 @@ points serving at the new bundle only after the report is written.
 ```
 uv run pytest                              # 237 tests, including the whole offline pipeline on small worlds; PostgreSQL starts itself
 cd web && npm test                         # front-end unit tests
-uv run python tests/e2e/walkthrough.py     # browser walkthrough against a running `arai local`
+uv run python tests/e2e/walkthrough.py     # browser walkthrough against a running `arai local` (updated to the new navigation on 2026-12-17, not run since)
 uvx ruff@0.16.8 check src tests scripts    # lint (rules in pyproject.toml)
 ```
 

@@ -7,6 +7,9 @@ VM's nginx: health open without any login (no shared login, AM-75), the personas
 reports/ui/<date>/vm-devlogin-result.json.
 
     uv run --no-sync python tests\\e2e\\vm_devlogin_check.py        # "13 of 13 checks passed"
+
+Read against the new navigation on 2026-12-17: it talks to the API only and opens no screen, so nothing in it changed.
+It has NOT been run since then (it cannot be run on the development laptop).
 """
 import json
 import os

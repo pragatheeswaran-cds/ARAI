@@ -6,6 +6,10 @@ non-file request refused, and walks the README's routes. Writes the result and s
 reports/ops-ac-02/<date>/.
 
     uv run python tests/e2e/wireframe_offline_check.py          # Edge on Windows; ARAI_BROWSER names a Chromium instead
+
+Read against the new navigation on 2026-12-17: it drives final-spec/wireframe/index.html, the specification's own
+five-screen wireframe, and not the React app, so nothing in it changed. It has NOT been run since then (it cannot be
+run on the development laptop).
 """
 from __future__ import annotations
 
