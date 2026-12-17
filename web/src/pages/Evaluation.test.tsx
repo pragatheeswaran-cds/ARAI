@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Experiment, type Metric } from "../api";
@@ -66,8 +67,15 @@ const show = async (data: Experiment) => {
 const quality = () => screen.getByRole("table", { name: "Precision, recall and gate of each ranking" });
 const reviewed = () => screen.getByRole("table", { name: "Honest groups each ranking would send for review" });
 const help = (text: RegExp) => screen.getByRole("button", { name: text });
+/** Open a closed section of the page by its title. */
+const unfold = async (title: string | RegExp) => userEvent.click(screen.getByRole("heading", { name: title }));
+const CLOSED = ["Which labelled behaviours are found", "By benchmark dataset", "Honest customers sent for review", "Where the model is wrong", "Difficulty and what the result depends on",
+  "Style signals and wardrobing indicator (report only)", "Limits", "Benchmark labels", "Run manifest"];
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.localStorage.removeItem("arai.modelDetail");
+});
 
 describe("evaluation page", () => {
   it("finds every figure by code, ranking and slice, whatever the report calls it", async () => {
@@ -76,6 +84,7 @@ describe("evaluation page", () => {
     expect(within(scorecard).getByText("70.7%")).toBeInTheDocument();
     expect(within(within(reviewed()).getByRole("row", { name: /Boosted trees, 15 leaves/ })).getByText("1.9%")).toBeInTheDocument(); // household review rate
     expect(within(quality()).getByRole("row", { name: /Analyst rulebook/ })).toHaveTextContent("35.3%");
+    for (const title of ["Which labelled behaviours are found", "By benchmark dataset", "Where the model is wrong"]) await unfold(title);
     expect(within(screen.getByRole("row", { name: /Top 1%/ })).getByText("97.2% / 17.4%")).toBeInTheDocument();
     expect(within(screen.getByRole("row", { name: /^W2201/ })).getByText("70.3%")).toBeInTheDocument();
     expect(screen.getByText("Boosted trees, 15 leaves: precision")).toBeInTheDocument(); // the final test, named by the page
@@ -90,6 +99,11 @@ describe("evaluation page", () => {
     expect(precision).toHaveTextContent("70.7%");
     expect(precision).toHaveTextContent("return-rate rule 24.3%");
     expect(screen.getByText("Recall at the 5% budget").closest(".tile")).toHaveTextContent("60.0%");
+    // four headline tiles: validation, final test (which says whether the model was promoted), precision and recall
+    expect(document.querySelectorAll(".tiles .tile")).toHaveLength(4);
+    expect(screen.getByText("Final test").closest(".tile")).toHaveTextContent("passedPromoted to scoring");
+    await unfold("Difficulty and what the result depends on");
+    await unfold("Benchmark labels");
     // the calibration target is a range with a verdict in words, not a sentence in the metric's name
     const target = screen.getByText("reworded calibration.best_supervised_precision").closest(".pair") as HTMLElement;
     expect(target).toHaveTextContent("target 75% to 85%");
@@ -101,7 +115,11 @@ describe("evaluation page", () => {
 
   it("leads with what the result depends on and whom the model wrongly reviews", async () => {
     await show(report);
-    expect(screen.getByText("Without claim and timing features")).toBeInTheDocument();
+    // the floor without the two sharp signal families is said on the closed section, and drawn inside it
+    expect(screen.getByRole("heading", { name: "Difficulty and what the result depends on" }).closest("summary")).toHaveTextContent("without claim and timing features 38.4%");
+    expect(screen.queryByText("reworded ablation.without_claims")).toBeNull(); // closed until asked for
+    await unfold("Difficulty and what the result depends on");
+    await unfold("Honest customers sent for review");
     // one sentence up front; what it used to restate is drawn below, and the explanations sit beside those figures
     expect(screen.getByText("Benchmark result, not live performance: quote the gap to the rule, not the level.")).toBeInTheDocument();
     expect(screen.queryByText(/Read this first/)).toBeNull();
@@ -126,8 +144,31 @@ describe("evaluation page", () => {
 
   it("says so when the dependence and stress steps were not run, instead of showing blanks as results", async () => {
     await show({ ...report, reference_metrics: report.reference_metrics.filter((m) => m.slice === "validation" || m.slice === "calibration") });
+    await unfold("Honest customers sent for review");
     expect(screen.getAllByText(/Not measured for this experiment yet/)).toHaveLength(2);
-    expect(screen.getByText("Without timing features")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Difficulty and what the result depends on" }).closest("summary")).not.toHaveTextContent(/without/); // no figure, so none is quoted
+  });
+
+  it("keeps the background sections closed for an analyst and opens them with Model detail on", async () => {
+    await show(report);
+    for (const title of CLOSED) expect(screen.getByRole("heading", { name: title }).closest("details")).not.toHaveAttribute("open");
+    expect(screen.queryByText("A limitation in plain words.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reveal benchmark labels" })).toBeNull();
+    // the ranking tables and the stress tests are never closed
+    expect(quality()).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /W2505: per-account action rate x0.5/ })).toBeInTheDocument();
+    await unfold("Limits");
+    expect(screen.getByText("A limitation in plain words.")).toBeInTheDocument();
+    await unfold("Limits");
+    expect(screen.queryByText("A limitation in plain words.")).toBeNull();
+  });
+
+  it("opens every section when Model detail is on", async () => {
+    window.localStorage.setItem("arai.modelDetail", "1");
+    await show(report);
+    for (const title of CLOSED) expect(screen.getByRole("heading", { name: title }).closest("details")).toHaveAttribute("open");
+    expect(screen.getByText("A limitation in plain words.")).toBeInTheDocument();
+    expect(screen.getByText("Experiment").closest(".signal")).toHaveTextContent("EXP");
   });
 });
 
@@ -143,6 +184,7 @@ describe("evaluation page, experiment with a gate leg for repeat genuine claiman
   };
   it("shows the fourth leg in the scorecard and says the group is gated and weighted", async () => {
     await show(gated);
+    await unfold("Honest customers sent for review");
     expect(screen.getByRole("columnheader", { name: /Repeat genuine claimants reviewed/ })).toBeInTheDocument();
     const row = within(reviewed()).getByRole("row", { name: /repeat claimants weighted x6/ });
     expect(within(row).getByText("4.9%")).toBeInTheDocument();
@@ -167,6 +209,7 @@ describe("evaluation page, experiment with a gate leg for repeat genuine claiman
 
 describe("evaluation page, wording and colour", () => {
   it("never calls a customer abusive, and keeps orange out of the curves", async () => {
+    window.localStorage.setItem("arai.modelDetail", "1"); // every section open, so every word on the page is read
     await show(report);
     expect(document.body.textContent).not.toMatch(/abusive|abused returns|abusing returns|\(ring\)/i);
     expect(screen.getByText("Coordinated group claims")).toBeInTheDocument();

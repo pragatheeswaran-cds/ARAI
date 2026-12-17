@@ -173,11 +173,16 @@ describe("what to upload, and where the flow stands", () => {
   });
 
   it("lights the step that follows what exists, and makes each step a link to its panel", async () => {
-    expect(flowStage(0, [])).toBe(0);
-    expect(flowStage(2, [])).toBe(1);
-    expect(flowStage(2, [{ status: "failed" }])).toBe(1);
-    expect(flowStage(2, [{ status: "succeeded" }])).toBe(2);
-    expect(flowStage(2, [{ status: "succeeded" }, { status: "running" }])).toBe(1); // being scored again
+    const two = [{ dataset_id: "ds-1" }, { dataset_id: "ds-2" }];
+    const ran = (dataset_id: string, status: Run["status"]) => ({ dataset_id, status });
+    expect(flowStage([], [])).toBe(0);
+    expect(flowStage(two, [])).toBe(1);
+    expect(flowStage(two, [ran("ds-1", "failed"), ran("ds-2", "failed")])).toBe(1); // nothing has succeeded
+    expect(flowStage(two, [ran("ds-1", "succeeded"), ran("ds-2", "succeeded")])).toBe(2);
+    expect(flowStage(two, [ran("ds-1", "succeeded"), ran("ds-2", "succeeded"), ran("ds-1", "running")])).toBe(1); // being scored again
+    // a dataset just registered beside older scored ones: the next step is to score it, as the banner says
+    expect(flowStage(two, [ran("ds-1", "succeeded")])).toBe(1);
+    expect(flowStage(two, [ran("ds-1", "succeeded"), ran("ds-2", "failed")])).toBe(2); // its run stopped: Retry is under View results
     await show(); // nothing registered, nothing scored
     const steps = within(screen.getByRole("navigation", { name: /now at step 1 of 3, Upload/ }));
     expect(steps.getByRole("link", { name: "1 Upload" })).toHaveAttribute("aria-current", "step");
@@ -185,6 +190,22 @@ describe("what to upload, and where the flow stands", () => {
     expect(steps.getByRole("link", { name: "2 Score" })).toHaveAttribute("href", "#datasets-score");
     expect(document.getElementById("datasets-score")).toHaveTextContent("2. Score");
     expect(document.getElementById("datasets-results")).toHaveTextContent("3. View results");
+  });
+});
+
+describe("the step after registering beside older runs", () => {
+  it("is step 2 while a registered dataset has no run, and the help of the actions is in the panel heads", async () => {
+    shell.runs = [{ run_id: "run-old", dataset_id: "ds-1", world_id: "W5401", model_id: "m", model_kind: "supervised", cutoff: "2026-09-09T18:29:59Z", status: "succeeded", stage: "done", progress: 1,
+      created_at: "2026-09-10T04:00:00Z", completed_at: "2026-09-10T04:01:24Z", error: null, eligible_count: 58, selected_count: 14, excluded_count: 6, memos: null, stage_log: [] }];
+    await show([dataset(), dataset({ dataset_id: "ds-2", cutoff: "2026-10-08T18:29:59Z" })]);
+    const steps = within(await screen.findByRole("navigation", { name: /now at step 2 of 3, Score/ }));
+    expect(steps.getByRole("link", { name: "2 Score" })).toHaveAttribute("aria-current", "step");
+    // no help button in a column head above the first row's button: it would open over it
+    const registered = screen.getByRole("table", { name: "Registered datasets" });
+    expect(within(within(registered).getByRole("columnheader", { name: /^Action/ })).queryByRole("button")).toBeNull();
+    expect(within(within(screen.getByRole("table", { name: "Runs" })).getByRole("columnheader", { name: /^Action/ })).queryByRole("button")).toBeNull();
+    expect(screen.getByRole("button", { name: /Scoring again adds a new run and keeps the earlier one/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Retry adds a new run with the same dataset/ })).toBeInTheDocument();
   });
 });
 

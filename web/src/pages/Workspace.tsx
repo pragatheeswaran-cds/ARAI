@@ -233,7 +233,7 @@ export function Profile() {
               : "This instance uses the development login: people and their roles come from its configuration, and there is no password to change."
         }
       />
-      <div className="grid even">
+      <div className="grid even stretch">
         <Panel title={me.display_name} aside={<Badge text={me.status} tone={me.status === "active" ? "plain" : "gray"} />}>
           <Row name={me.roles.length === 1 ? "Role" : "Roles"}>
             <span className="chips">

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate, useNavigationType, useParams } from "react-router-dom";
 import { API, ApiError, CASES_CHANGED_EVENT, SIGNED_OUT_EVENT, allPages, api, setCsrfToken, type Dataset, type ExperimentSummary, type Health, type Me, type NotificationList, type Run } from "./api";
 import { ErrorBox, Info, ModelDetailToggle, PageTitle, ist, number, shortId, useLoad, useModelDetail } from "./components/ui";
 import { datasetName, latestSnapshotRun, notificationLine, snapshotChoices } from "./derive";
@@ -127,36 +127,41 @@ function SignIn({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   );
 }
 
-/** The run strip: what the queue is cut from, the budget and its edge, when it was scored, and how far its memos are. */
-function RunStrip({ run, dataset }: { run: Run; dataset: Dataset | null }) {
+/** The run strip. Always: how many cases are in the queue, when the data was scored, and a new run in progress. Model
+ *  detail adds what the queue is cut from: the source, the customers scored, the threshold and how far the memos are. */
+function RunStrip({ run, dataset, detail }: { run: Run; dataset: Dataset | null; detail: boolean }) {
   const inProgress = run.status === "queued" || run.status === "running";
   return (
     <div className="runstrip" aria-label="Run strip">
       <span>
-        Source <strong>{datasetName(run, dataset)}</strong>
-      </span>
-      <span>
-        Customers scored <strong>{number(run.eligible_count)}</strong> <span className="muted">(+{number(run.excluded_count)} unranked)</span>
-      </span>
-      <span>
         Cases in queue <strong>{number(run.selected_count)}</strong>
         {run.review_budget !== null && <span className="muted"> of {number(run.review_budget)} budget</span>}
       </span>
-      {run.threshold_score !== null && (
-        <span>
-          Queue threshold <strong>{run.threshold_score.toFixed(1)}</strong>
-          <Info text="The reference percentile of the last customer inside the budget; the queue is everyone at or above it" />
-        </span>
-      )}
       <span>
         Scored <strong>{ist(run.completed_at)}</strong>
       </span>
-      {run.memos && !run.memos.complete && (
-        <span className="muted" role="status">
-          Memos drafting: {number(run.memos.ok + run.memos.unavailable)} of {number(run.memos.selected)}
-        </span>
-      )}
       {inProgress && <span role="status">New run in progress: {run.stage}</span>}
+      {detail && (
+        <>
+          <span className="more">
+            Source <strong>{datasetName(run, dataset)}</strong>
+          </span>
+          <span className="more">
+            Customers scored <strong>{number(run.eligible_count)}</strong> <span className="muted">(+{number(run.excluded_count)} unranked)</span>
+          </span>
+          {run.threshold_score !== null && (
+            <span className="more">
+              Queue threshold <strong>{run.threshold_score.toFixed(1)}</strong>
+              <Info text="The reference percentile of the last customer inside the budget; the queue is everyone at or above it" />
+            </span>
+          )}
+          {run.memos && !run.memos.complete && (
+            <span className="more muted" role="status">
+              Memos drafting: {number(run.memos.ok + run.memos.unavailable)} of {number(run.memos.selected)}
+            </span>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -372,9 +377,17 @@ function Shell({ children }: { children: ReactNode }) {
   const { run, dataset, health, experiment } = useWorkspace();
   const { can } = useSession();
   const location = useLocation();
+  const navigation = useNavigationType();
+  const [detail] = useModelDetail();
+  // The page region takes focus when the reader moves to another page inside the app, so a screen reader starts at the
+  // new page. Not on the first render, and not on a redirect (the first address being replaced by its page): there the
+  // focus stays at the top of the document, and the first Tab reaches "Skip to content".
+  const shownPath = useRef(location.pathname);
   useEffect(() => {
-    document.getElementById("main")?.focus();
-  }, [location.pathname]);
+    if (shownPath.current === location.pathname) return;
+    shownPath.current = location.pathname;
+    if (navigation !== "REPLACE") document.getElementById("main")?.focus();
+  }, [location.pathname, navigation]);
   const reason = fallbackReason(health, experiment);
   const runLink = (suffix: string) => (run ? `/runs/${run.run_id}/${suffix}` : "/datasets");
   const modelLabel = !run ? "No scored run" : run.model_kind === "baseline_fallback" ? "Return-rate baseline" : `Model (${run.model_kind})`;
@@ -440,10 +453,10 @@ function Shell({ children }: { children: ReactNode }) {
         <div className="footnote">Indian apparel / INR</div>
       </aside>
       <div className="workspace">
-        <div className="workbar">
+        <div className={"workbar" + (detail ? " detail" : "")}>
           <div className="workbar-left">
             {run ? <SnapshotSwitcher run={run} /> : <strong>Upload a dataset and score it to begin</strong>}
-            {run && <RunStrip run={run} dataset={dataset} />}
+            {run && <RunStrip run={run} dataset={dataset} detail={detail} />}
           </div>
           <div className="workbar-right">
             {run && (

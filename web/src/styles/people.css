@@ -1,5 +1,12 @@
 /* People & access, Audit Log and Profile. Imported by src/pages/People.tsx and src/pages/Workspace.tsx. */
-.people-page .tile .meter { margin-top: 2px; }
+.people-page .role-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0 0 12px; font-size: 12.5px; color: var(--ink-2); }
+.people-page .role-counts strong { color: var(--ink); }
+.people-page .role-counts .num { font-weight: 600; color: var(--ink); }
+.people-page .role-counts .info { margin-left: -8px; }
+.people-page .role-counts .sep { padding-left: 16px; border-left: 1px solid var(--line); }
+.people-page td.row-actions button { margin: 0; }
+.people-page table.people td { vertical-align: middle; }
+.people-page .panel > .filters { margin-bottom: 8px; }
 .people-page .panel-head .actions { margin: 0 0 12px; }
 .people-page td .badge { margin: 0 4px 4px 0; }
 .people-page form.confirm { margin-bottom: 4px; }
@@ -38,3 +45,5 @@ button.chip[aria-pressed="true"] .tab-count { background: rgba(255, 255, 255, 0.
 /* profile */
 .profile .chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 .profile .chips .chip, .profile .chips .badge { margin: 0; }
+.profile .panel > .signal:last-child { border-bottom: 0; padding-bottom: 0; }
+.profile .account-form { margin: 0; }

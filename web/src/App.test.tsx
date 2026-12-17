@@ -115,23 +115,44 @@ describe("customer table", () => {
     const first = show(false, [customer({ basket_expectation: { actual_units: 4, purchased_units: 10, expected_units: 2.1, sd: 1, band_low: 0.1, band_high: 4.1, z: 1.9 } })], false);
     expect(heading(/^Return rate/)).toBeInTheDocument();
     expect(screen.getByText("40%")).toBeInTheDocument();
-    expect(screen.getByText(/vs 21% expected/)).toBeInTheDocument();
+    expect(screen.getByText("expected 21%")).toBeInTheDocument();
     expect(screen.getByText("40%")).toHaveTextContent(/4 of 10 units on 9 mature sale lines \/ 2\.1 units expected/);
     expect(document.querySelectorAll("tbody .meter-mark").length).toBe(1);
     first.unmount();
     show(false, [customer({})], false);
     expect(screen.getByText("40%")).toBeInTheDocument();
-    expect(screen.queryByText(/vs \d+%/)).toBeNull();
+    expect(screen.queryByText(/expected \d+%/)).toBeNull();
     expect(document.querySelectorAll("tbody .meter-mark").length).toBe(0);
   });
-  it("adds the contact columns for the list a customer is looked up in", () => {
+  it("puts the contact under the customer, muted, for the list a customer is looked up in: no extra column", () => {
     render(
       <MemoryRouter>
         <CustomerTable runId="run-1" customers={[customer({ contact: { region: "south", email: "a@example.test", phone: "9000000001" } })]} fallback={false} contact />
       </MemoryRouter>,
     );
-    expect(screen.getByText("a@example.test")).toBeInTheDocument();
-    expect(screen.getByText("south")).toBeInTheDocument();
+    const under = document.querySelector("tbody td.case small.under")!;
+    expect(under).toHaveTextContent("a@example.test · 9000000001 · south");
+    expect(screen.getByText("a@example.test")).toHaveClass("nowrap"); // the line breaks between its parts, never inside one
+    expect(headings()).toEqual(["Rank", "Case", "Score", "Level", "Patterns", "Status", "Next step", "Return rate", "Refunded (INR)", "Linked"]);
+  });
+  it("keeps a row to two lines: two patterns and a count of the rest, the holder and an earlier decision on one muted line", () => {
+    const signal = (tag: string, family: "claims" | "timing") => ({ tag, label: tag, family, value: 2, denominator: 5, unit: "of return lines" });
+    show(false, [
+      customer({
+        primary_signals: [signal("linked_claims", "claims"), signal("repeat_claims", "claims"), signal("late_returns", "timing")],
+        workflow: inReview({ opened_at: null }),
+        earlier_decision: { state: "closed", outcome: "cleared", decided_by: "Meera", decided_at: "2026-09-12T10:00:00Z", cutoff: "2026-09-09T18:29:59Z" },
+      }),
+    ], false);
+    const patterns = document.querySelector("tbody td.patterns")!;
+    expect(patterns.querySelectorAll(".chip:not(.more)").length).toBe(2);
+    expect(patterns.querySelector(".chip.more")).toHaveTextContent("+1");
+    expect(patterns.querySelector(".tip")).toHaveTextContent(/late_returns: 2 of 5/); // the third is in the bubble and read out
+    const status = document.querySelector("tbody td.status")!;
+    expect(status.querySelectorAll(".badge").length).toBe(1);
+    expect(status.querySelectorAll("small").length).toBe(1);
+    expect(status.querySelector("small")).toHaveTextContent("Priya · earlier: cleared");
+    for (const cell of document.querySelectorAll("tbody td")) expect(cell.querySelectorAll("small").length).toBeLessThanOrEqual(1);
   });
   it("hides the comparison under baseline fallback and relabels the score", () => {
     show(true, [customer({})]);
@@ -187,11 +208,11 @@ describe("customer table", () => {
       customer({ customer_id: "W1-C3", rank: 3, previous, earlier_decision: { state: "closed", outcome: "cleared", decided_by: "Meera", decided_at: "2026-09-12T10:00:00Z", cutoff: "2026-09-09T18:29:59Z" } }),
     ], false);
     expect(screen.getByText("was #3")).toBeInTheDocument();
-    expect(screen.getByText("new · was #40")).toBeInTheDocument();
+    expect(screen.getByText("was #40").closest("small")).toHaveTextContent("new · was #40");
     expect(screen.getAllByText(/was #/).length).toBe(2); // a rank that did not move is not repeated
     expect(screen.getByText("earlier: cleared")).toBeInTheDocument();
   });
-  it("shows a cleared heavy returner as a badge with its templated reason behind an i", () => {
+  it("names a cleared heavy returner under the customer, muted, with its templated reason behind an i", () => {
     render(
       <MemoryRouter>
         <CustomerTable
@@ -202,9 +223,9 @@ describe("customer table", () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText("cleared heavy returner")).toHaveClass("badge", "gray");
+    expect(screen.getByText("cleared heavy returner").closest("small")).toHaveClass("under"); // the second line, so the column stays as wide as an id
     expect(screen.getByRole("button", { name: "Help: Not selected: size bracketing · consistent with the basket" })).toBeInTheDocument();
-    expect(document.querySelectorAll("tbody td.case small").length).toBe(0); // no sentence in the row
+    expect(document.querySelectorAll("tbody td.case .badge").length).toBe(0);
     expect(screen.getByText("Warning")).toBeInTheDocument();
   });
   it("shows an unranked customer as insufficient history, never as low risk", () => {

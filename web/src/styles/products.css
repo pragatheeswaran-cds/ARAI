@@ -1,5 +1,4 @@
 /* Products / SKU: the list of styles and one style's page (pages/Styles.tsx). */
-.products .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .products .tile[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
 .products .filters { align-items: center; }
 .products .filters > .rowline { flex: 1 1 320px; }
@@ -9,7 +8,9 @@
 .products p.more { margin: 10px 0 0; }
 .products table[aria-label="Units by order month"] { margin-top: 12px; }
 .products table[aria-label="Units by order month"] th[scope="row"] { white-space: nowrap; font-weight: 600; }
-.products .wide > .panel { margin-bottom: 0; height: 100%; }
+.products .fold-body > .grid { margin-bottom: 0; }
+.products .fold-body h3:first-child { margin-top: 0; }
+.products .panel > p { max-width: 100ch; }
 .products .grid .grid { margin-bottom: 0; }
 .products .pair strong { font-weight: 600; min-width: 0; }
 .products .pair .num { text-align: right; color: var(--ink-2); }
@@ -22,6 +23,5 @@
 .products .stack > .signal, .products .stack > div > .signal:last-child { border-bottom: 0; }
 
 @media (max-width: 640px) {
-  .products .tiles { grid-template-columns: 1fr; }
   .products .pair { flex-wrap: wrap; }
 }

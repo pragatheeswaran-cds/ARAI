@@ -1,5 +1,5 @@
 // Investigation details: one case. A head (the case, the customer, where the review stands, what can be done), a strip
-// of the customer's headline figures that stays on every tab, and five tabs: Evidence, Linked accounts, History, Notes,
+// of the customer's five headline figures (one note line each) that stays on every tab, and five tabs: Evidence, Linked accounts, History, Notes,
 // Returns. Each figure has one home; a tile of the strip opens the tab that explains it.
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -9,7 +9,7 @@ import { SCORE_HELP, TierBadge, workflowNote } from "../components/CustomerTable
 import { Badge, Callout, CopyId, Info, LoadState, Meter, PageTitle, Steps, Tile, ist, label, number, percent, plural, rupees, useLoad, useModelDetail } from "../components/ui";
 import { CLEARED_REASON, STATE_LABEL, TIER_LABEL, caseId, caseSummary, clearedHeavyReturner, earlierDecisionNote, hasCase, historyNote, mayHaveCurves, notObserved, rawRate, snapshotDate } from "../derive";
 import { Decision, NoteForm, RECORDED, SidePanel, actionLabel } from "./case/Decision";
-import { Drivers, LinesToCheck, MemoPanel, Patterns, Slider, Wardrobing } from "./case/Evidence";
+import { Drivers, LinesToCheck, MemoPanel, Patterns, Slider, Wardrobing, wardrobingFired } from "./case/Evidence";
 import { HistoryTab, NotesTab } from "./case/HistoryNotes";
 import { LinkedTab, kindLabel } from "./case/LinkedTab";
 import { ReturnsTab } from "./case/ReturnsTab";
@@ -186,6 +186,8 @@ function CustomerStrip({ data, open }: { data: Case; open: (tab: Tab) => void })
   const place = c.rank
     ? `rank ${number(c.rank)}${run?.eligible_count ? ` of ${number(run.eligible_count)}` : ""}`
     : `${plural(counts.mature_sale_lines, "mature sale line")}: too little history to rank`;
+  // every tile carries one short note line; the longer wording is read out with the tile and is in its help
+  const shortPlace = c.rank ? `rank ${number(c.rank)}` : "too little history to rank";
   // where the queue starts, on the same 0 to 100 scale, when this is the workspace's run and it has a cut
   const cut = run && run.run_id === data.run_id && !fallback ? run.threshold_score : null;
   return (
@@ -199,7 +201,7 @@ function CustomerStrip({ data, open }: { data: Case; open: (tab: Tab) => void })
             {c.risk_score === null ? "n/a" : c.risk_score.toFixed(1)} {c.risk_score !== null && <span className="unit">/ 100</span>} <TierBadge tier={c.tier} />
           </>
         }
-        note={cut !== null && cut !== undefined && c.rank ? `${place} / line: queue starts at ${cut.toFixed(1)}` : place}
+        note={cut !== null && cut !== undefined && c.rank ? `${shortPlace} · queue from ${cut.toFixed(1)}` : shortPlace}
         onClick={() => open("evidence")}
       >
         <Meter value={c.risk_score === null ? null : c.risk_score / 100} mark={cut !== null && cut !== undefined ? cut / 100 : null} />
@@ -209,7 +211,7 @@ function CustomerStrip({ data, open }: { data: Case; open: (tab: Tab) => void })
         help="Units requested for return over units bought, on mature sale lines. The line is the rate expected from other customers who bought the same products."
         label={`Return rate ${percent(rate, 0)}, expected ${percent(expected, 0)}. Open Returns`}
         value={percent(rate, 0)}
-        note={expected === null ? "of units / no expectation yet" : `of units / line: expected ${percent(expected, 0)}`}
+        note={expected === null ? "no expectation yet" : `line: expected ${percent(expected, 0)}`}
         onClick={() => open("returns")}
       >
         <Meter value={rate} mark={expected} tone="accent" />
@@ -233,7 +235,7 @@ function CustomerStrip({ data, open }: { data: Case; open: (tab: Tab) => void })
         help="Refunds paid on this customer's refunded return lines in the dataset. The bar is the part paid on transaction claims, where no item comes back to inspect. Withdrawn and rejected requests carry no refund."
         label={`Refunded ${refunded === null ? "not available" : rupees(refunded) || "INR 0"}${onClaims !== null ? `, ${rupees(onClaims) || "INR 0"} of it on claims` : ""}. Open Returns`}
         value={refunded === null ? "n/a" : rupees(refunded) || "INR 0"}
-        note={onClaims === null ? "on claims: not available" : `on claims: ${rupees(onClaims) || "INR 0"}${claimShare !== null ? ` (${percent(claimShare, 0)})` : ""}, no item back`}
+        note={onClaims === null ? "on claims: not available" : `on claims: ${rupees(onClaims) || "INR 0"}${claimShare !== null ? ` (${percent(claimShare, 0)})` : ""}`}
         onClick={() => open("returns")}
       >
         <Meter value={claimShare} />
@@ -251,7 +253,7 @@ function CustomerStrip({ data, open }: { data: Case; open: (tab: Tab) => void })
             "None"
           )
         }
-        note={group ? "orange: in the review queue" : c.community ? "members are not listed for this run" : "no shared identifiers"}
+        note={group ? "orange: in the review queue" : c.community ? "members not listed" : "no shared identifiers"}
         onClick={() => open("linked")}
       >
         <span className="case-dots" aria-hidden="true">
@@ -451,10 +453,14 @@ export function CustomerCase() {
                   <Patterns data={data} />
                 </div>
                 <LinesToCheck data={data} runId={runId} onSeeLines={() => openTab("returns", true)} />
-                <div className="grid even case-start">
+                {wardrobingFired(data) ? (
+                  <div className="grid even case-start">
+                    <MemoPanel data={data} />
+                    <Wardrobing data={data} />
+                  </div>
+                ) : (
                   <MemoPanel data={data} />
-                  <Wardrobing data={data} />
-                </div>
+                )}
                 {detail && <Slider data={data} distribution={extras.data?.distribution ?? null} curves={extras.data?.curves ?? null} />}
                 <p className="small manifest" hidden={!detail}>
                   Run {run?.run_id ?? runId} / bundle {run?.model_id ?? ""} / source {data.world_id}

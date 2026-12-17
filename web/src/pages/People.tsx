@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, api, type AdminUser, type AuthEvent, type AuthEventKind, type Role } from "../api";
 import { useSession } from "../App";
-import { Badge, ErrorBox, Info, LoadState, Meter, PageTitle, Panel, Tile, ist, label, number, plural, useLoad, type Loaded } from "../components/ui";
+import { Badge, ErrorBox, Info, LoadState, PageTitle, Panel, ist, label, number, plural, useLoad, type Loaded } from "../components/ui";
 import { PASSWORD_MIN_LENGTH } from "./Account";
 import "../styles/people.css";
 
@@ -184,6 +184,29 @@ function AccountForm({ edit, selfId, onDone, onCancel }: { edit: AccountEdit; se
   );
 }
 
+/** One line above the table: how many people hold each role (a person with two roles counts under both), the open
+ *  sessions, and the accounts that cannot sign in now. What each role may do is behind the "i". */
+function RoleCounts({ users }: { users: AdminUser[] }) {
+  if (!users.length) return null;
+  const holding = (role: Role) => users.filter((user) => user.roles.some((r) => r.role === role)).length;
+  const disabled = users.filter((user) => user.status === "disabled").length;
+  const locked = users.filter((user) => user.locked).length;
+  return (
+    <p className="role-counts" role="group" aria-label="People by role">
+      <strong>{plural(users.length, "person", "people")}</strong>
+      {ROLES.map((role) => (
+        <span key={role}>
+          <span className="num">{number(holding(role))}</span> {holding(role) === 1 ? role : role + "s"}
+        </span>
+      ))}
+      <Info text={ROLES.map((role) => `${role[0].toUpperCase() + role.slice(1)}: ${ROLE_HELP[role]}.`).join(" ") + " A person with two roles counts under both."} />
+      <span className="sep">{plural(users.reduce((sum, user) => sum + user.open_sessions, 0), "open session")}</span>
+      {disabled > 0 && <span>{number(disabled)} disabled</span>}
+      {locked > 0 && <span>{number(locked)} locked</span>}
+    </p>
+  );
+}
+
 function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; onChanged: () => void }) {
   const { me } = useSession();
   const accounts = me.auth_mode === "password";
@@ -272,6 +295,7 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
         </p>
       )}
       <LoadState state={users} empty={users.data?.items.length === 0} />
+      <RoleCounts users={all} />
       {!!users.data?.items.length && (
         <div className="tablewrap">
           <table className="people">
@@ -289,7 +313,7 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
                 </th>
                 <th scope="col">Last sign-in</th>
                 <th scope="col">Last activity</th>
-                <th scope="col">Open sessions</th>
+                <th scope="col" className="r">Open sessions</th>
                 <th scope="col">Actions</th>
               </tr>
             </thead>
@@ -314,7 +338,7 @@ function People({ users, onChanged }: { users: Loaded<{ items: AdminUser[] }>; o
                     </td>
                     <td>{ist(user.last_sign_in_at)}</td>
                     <td>{ist(user.last_seen_at)}</td>
-                    <td className="num">{user.open_sessions}</td>
+                    <td className="r">{user.open_sessions}</td>
                     <td className="row-actions">
                       {actionsFor(user).length > 0 && (
                         <button
@@ -495,22 +519,6 @@ function SignInLog({ people, version }: { people: AdminUser[]; version: number }
   );
 }
 
-/** How many people hold each role, of everyone listed; a person with two roles counts under both. */
-function RoleTiles({ users }: { users: AdminUser[] | null }) {
-  if (!users?.length) return null;
-  const holding = (role: Role) => users.filter((user) => user.roles.some((r) => r.role === role)).length;
-  return (
-    <section className="tiles" aria-label="People by role">
-      {ROLES.map((role) => (
-        <Tile key={role} name={role[0].toUpperCase() + role.slice(1)} value={`${number(holding(role))} of ${number(users.length)}`} note={ROLE_HELP[role]}>
-          <Meter value={holding(role) / users.length} />
-        </Tile>
-      ))}
-      <Tile name="Open sessions" value={number(users.reduce((sum, user) => sum + user.open_sessions, 0))} note={`${number(users.filter((user) => user.status === "disabled").length)} disabled / ${number(users.filter((user) => user.locked).length)} locked`} />
-    </section>
-  );
-}
-
 /** People and access (contract 2.0.0, AM-71): who has signed in, their roles and where those come from, and the sign-in log. */
 export function PeopleAndAccess() {
   const { can } = useSession();
@@ -529,7 +537,6 @@ export function PeopleAndAccess() {
         title="People & access"
         help="Everyone who has signed in or has an account, their roles and where each comes from, and the append-only sign-in log. An admin can disable a person or end their sessions; nobody reviews from here."
       />
-      <RoleTiles users={people.data?.items ?? null} />
       <People
         users={people}
         onChanged={() => {

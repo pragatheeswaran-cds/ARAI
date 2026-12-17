@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -110,9 +110,36 @@ describe("Investigation details", () => {
     expect(screen.getByRole("button", { name: /it is not a finding of misconduct/ })).toBeInTheDocument(); // behind the title's "i"
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Evidence", "Linked accounts", "History", "Notes0", "Returns5"]);
     expect(screen.getByRole("tab", { name: "Evidence" })).toHaveAttribute("aria-selected", "true");
-    for (const title of ["What drives the score", "Observed patterns", "Return lines to check", "Investigation memo", "Wardrobing indicator"]) {
+    for (const title of ["What drives the score", "Observed patterns", "Return lines to check", "Investigation memo"]) {
       expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     }
+    for (const title of document.querySelectorAll(".case-page .panel-head h2")) expect(title.tagName).toBe("H2");
+  });
+
+  it("keeps the wardrobing indicator as one row of the observed patterns until one of its signals fires", async () => {
+    await show(fixture());
+    expect(screen.queryByRole("heading", { name: "Wardrobing indicator" })).not.toBeInTheDocument(); // no tall card for one figure
+    const patterns = within(screen.getByRole("heading", { name: "Observed patterns" }).closest("section")!);
+    expect(patterns.getByText("Wardrobing indicator").closest(".pair")).toHaveTextContent("10 / 100 · no elevated signal");
+    expect(patterns.getByRole("button", { name: /An indicator cannot establish intent\.$/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Investigation memo" }).closest(".grid")).toBeNull(); // the memo has the row to itself
+  });
+
+  it("gives the wardrobing indicator its own panel beside the memo when a signal fired", async () => {
+    const wardrobing = { status: "elevated", indicator_score: 70, signals: [signal("worn_return_share", 0.5, "share")], limitation: "An indicator cannot establish intent." };
+    await show(fixture({ wardrobing }));
+    const panel = screen.getByRole("heading", { name: "Wardrobing indicator" }).closest("section")!;
+    expect(within(panel).getByText("label of worn_return_share")).toBeInTheDocument();
+    expect(panel.parentElement).toBe(screen.getByRole("heading", { name: "Investigation memo" }).closest("section")!.parentElement);
+    const patterns = within(screen.getByRole("heading", { name: "Observed patterns" }).closest("section")!);
+    expect(patterns.queryByText("Wardrobing indicator")).not.toBeInTheDocument(); // one home
+  });
+
+  it("draws a passed step as passed and only the current one as current", async () => {
+    await show(fixture());
+    const steps = screen.getByRole("img", { name: "Case progress: In Review" });
+    expect(steps.closest(".case-bar")).not.toBeNull(); // the passed step's quieter look is scoped to the head (case.css)
+    expect([...steps.children].map((step) => step.className)).toEqual(["done", "now", "", ""]);
   });
 
   it("colours the progress green for a confirmed outcome, and repeats nothing under the head", async () => {
@@ -128,13 +155,21 @@ describe("Investigation details", () => {
     const strip = within(screen.getByRole("region", { name: "Customer at a glance" }));
     const score = strip.getByRole("button", { name: /^Risk score 98\.4 of 100, High, rank 12 of 9,000/ });
     expect(score).toHaveTextContent("98.4 / 100");
-    expect(score).toHaveTextContent("line: queue starts at 96.0");
+    expect(score).toHaveTextContent("rank 12 · queue from 96.0");
+    expect(score.getAttribute("aria-label")).toMatch(/the line on the bar, a score of 96\.0 in this dataset/);
     expect(score.getAttribute("aria-label")).toMatch(/The level follows the rank, not the score alone/);
     expect(strip.getByRole("button", { name: /^Return rate 59%, expected 19%/ })).toHaveTextContent("line: expected 19%");
     expect(strip.getByRole("button", { name: /^Returned 33 of 56 units/ })).toBeInTheDocument();
     const refunded = strip.getByRole("button", { name: /^Refunded INR 18,250, INR 2,400 of it on claims/ });
     expect(refunded).toHaveTextContent("on claims: INR 2,400 (13%)");
     expect(refunded.querySelector(".meter-fill")).not.toHaveClass("flag"); // a neutral amount, not a flag
+    // five tiles, each with one line of note
+    const tiles = [...document.querySelectorAll(".case-strip .tile")];
+    expect(tiles.length).toBe(5);
+    for (const tile of tiles) expect(tile.querySelectorAll(".tile-note").length).toBe(1);
+    expect(tiles.map((tile) => tile.querySelector(".tile-note")!.textContent)).toEqual([
+      "rank 12 · queue from 96.0", "line: expected 19%", "on mature sale lines", "on claims: INR 2,400 (13%)", "no shared identifiers",
+    ]);
     await userEvent.click(strip.getByRole("button", { name: /^Linked accounts: none/ }));
     expect(screen.getByRole("tab", { name: "Linked accounts" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("No account shares two identifier types with this customer.")).toBeInTheDocument();
@@ -143,18 +178,40 @@ describe("Investigation details", () => {
     expect(screen.getByRole("tab", { name: /^Returns/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("draws what the score leans on, the observed patterns with their base, and the suggested next step", async () => {
+  it("lists the analyst rules under model detail only", async () => {
+    const rules_fired = [{ rule_id: "late_half", label: "Half of item returns are late", fired: true }];
+    window.localStorage.removeItem("arai.modelDetail");
+    const data = fixture({ score_breakdown: breakdown, rules_fired });
+    await show(data);
+    expect(screen.queryByText("Analyst rules that would have fired")).not.toBeInTheDocument();
+    expect(screen.queryByText("Half of item returns are late")).not.toBeInTheDocument();
+    cleanup();
+    window.localStorage.setItem("arai.modelDetail", "1");
+    try {
+      await show(data);
+      const drivers = within(screen.getByRole("heading", { name: "What drives the score" }).closest("section")!);
+      expect(drivers.getByText("Half of item returns are late").closest("li")).toHaveTextContent("fired");
+    } finally {
+      window.localStorage.removeItem("arai.modelDetail");
+    }
+  });
+
+  it("draws what the score leans on, the patterns that hold with their base, the other measures behind a closed disclosure, and the suggested next step", async () => {
     await show(fixture({ score_breakdown: breakdown, rules_fired: [{ rule_id: "late_half", label: "Half of item returns are late", fired: true }] }));
     const drivers = within(screen.getByRole("heading", { name: "What drives the score" }).closest("section")!);
     expect(drivers.getByText("Return timing").closest("div")).toHaveTextContent("score 89.2 without it");
     expect(drivers.getByText("leaves the queue without it")).toBeInTheDocument();
     expect(drivers.getByText("Volume").closest("div")).toHaveTextContent("score 99.1 without it");
-    expect(drivers.getByText("Half of item returns are late").closest("li")).toHaveTextContent("fired");
     const patterns = within(screen.getByRole("heading", { name: "Observed patterns" }).closest("section")!);
     expect(patterns.getByText("Two or more late returns").closest(".pair")).toHaveTextContent("3 of 12 item-return lines");
     expect(patterns.queryByText("label of late_return_lines")).not.toBeInTheDocument(); // the same figure is not drawn twice
     expect(patterns.getByText("label of median_window_ratio").closest(".pair")).toHaveTextContent("day 9 of 30");
     expect(patterns.getByText("label of damage_reason_share").closest(".pair")).toHaveTextContent("17.1%");
+    // the pattern that holds is on show; the neutral measures wait behind "Other measures"
+    const more = patterns.getByText("Other measures (2)").closest("details")!;
+    expect(more.open).toBe(false);
+    expect(patterns.getByText("Two or more late returns").closest("details")).toBeNull();
+    for (const name of ["label of median_window_ratio", "label of damage_reason_share"]) expect(patterns.getByText(name).closest("details")).toBe(more);
     const memo = within(screen.getByRole("heading", { name: "Investigation memo" }).closest("section")!);
     expect(memo.getByText("Hold")).toBeInTheDocument();
   });
@@ -178,6 +235,8 @@ describe("Investigation details", () => {
     expect(panel.getByText("Claim matched by a linked account")).not.toHaveClass("flag");
     expect(panel.getByText("After the window closed")).not.toHaveClass("flag");
     expect(panel.getByText("BD-JNS-01-32")).toHaveClass("chip");          // nothing noted: a compact chip
+    const sku = panel.getByText("BB-JKT-02-L").closest("li")!;             // one line per SKU: the chips are the row's own children
+    expect([...sku.children].map((child) => child.textContent)).toEqual(["BB-JKT-02-L", "Brand B Jacket", "Claim matched by a linked account", "Claim, no item back", "1 of 1 line"]);
     expect(panel.queryByText("BB-JKT-02-S")).not.toBeInTheDocument();      // its only request was withdrawn
     expect(panel.queryByText(/flagged|normal/i)).not.toBeInTheDocument();
     await userEvent.click(panel.getByRole("button", { name: "See the lines to check" }));
@@ -380,7 +439,7 @@ describe("Investigation details", () => {
     expect(screen.getByRole("button", { name: /Not observed for this customer: no late returns/ })).toBeInTheDocument(); // behind the "i"
     expect(document.querySelector(".callout")).toBeNull();
     expect(screen.getByRole("button", { name: "Agree or disagree" }).closest(".case-bar")).not.toBeNull();
-    expect(screen.getByRole("button", { name: /^Risk score 83\.8 of 100, Low/ })).toHaveTextContent("line: queue starts at 96.0"); // why 83.8 reads Low
+    expect(screen.getByRole("button", { name: /^Risk score 83\.8 of 100, Low/ })).toHaveTextContent("queue from 96.0"); // why 83.8 reads Low
   });
 
   it("shows no case id for a customer who is not ranked", async () => {

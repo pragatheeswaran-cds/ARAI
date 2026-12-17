@@ -15,12 +15,15 @@ const FLOW = [
   { name: "View results", id: "datasets-results" },
 ] as const;
 
-/** Where the flow stands, from what exists and not from what was clicked: 0 with nothing registered, 1 with a dataset
- *  registered and nothing scored (or a run still being scored), 2 once a run has succeeded. */
-export function flowStage(registered: number, runs: Pick<Run, "status">[]): 0 | 1 | 2 {
+/** Where the flow stands, from what exists and not from what was clicked: 0 (Upload) with nothing registered; 1 (Score)
+ *  while a run is waiting or being scored, while any registered dataset has no run yet (a dataset just registered is the
+ *  next thing to score, whatever older datasets were scored), or while nothing has succeeded; 2 (View results) once
+ *  every registered dataset has a run and one has succeeded. */
+export function flowStage(datasets: Pick<Dataset, "dataset_id">[], runs: Pick<Run, "status" | "dataset_id">[]): 0 | 1 | 2 {
   if (runs.some((run) => run.status === "queued" || run.status === "running")) return 1;
+  if (datasets.some((dataset) => !runs.some((run) => run.dataset_id === dataset.dataset_id))) return 1;
   if (runs.some((run) => run.status === "succeeded")) return 2;
-  return registered > 0 || runs.length > 0 ? 1 : 0;
+  return datasets.length > 0 || runs.length > 0 ? 1 : 0;
 }
 
 /** What each file must contain: the columns of final-spec/contracts/data-schema.yaml (spec 1.2) and the required fields of
@@ -136,7 +139,7 @@ function Refusal({ error }: { error: ApiError }) {
                 <th scope="col">File</th>
                 <th scope="col">What is wrong, and what to do</th>
                 <th scope="col">Example row</th>
-                <th scope="col">Count</th>
+                <th scope="col" className="r">Count</th>
               </tr>
             </thead>
             <tbody>
@@ -156,7 +159,7 @@ function Refusal({ error }: { error: ApiError }) {
                     )}
                   </td>
                   <td className="mono">{d.row_key ?? ""}</td>
-                  <td className="num">{number(d.count)}</td>
+                  <td className="r">{number(d.count)}</td>
                 </tr>
               ))}
             </tbody>
@@ -641,7 +644,7 @@ export function Datasets() {
 
   const list = datasets.data ?? [];
   // where the flow stands, from what exists: nothing registered, something to score, or results to read
-  const stage = flowStage(list.length, followed && !runs.some((run) => run.run_id === followed.run_id) ? [...runs, followed] : runs);
+  const stage = flowStage(list, followed && !runs.some((run) => run.run_id === followed.run_id) ? [...runs, followed] : runs);
   const go = (id: string) => {
     const panel = document.getElementById(id);
     panel?.scrollIntoView?.({ block: "start" });
@@ -688,7 +691,10 @@ export function Datasets() {
       <div id="datasets-score" tabIndex={-1}>
       <Panel
         title="2. Score"
-        help="A run keeps the dataset and the bundle it was submitted with, whatever is promoted later. A failed or interrupted run publishes nothing; retry creates a new run with the same bindings."
+        help={
+          "A run keeps the dataset and the bundle it was submitted with, whatever is promoted later." +
+          (manage ? " Scoring again adds a new run and keeps the earlier one. Remove is offered only for a dataset nothing was scored on. While no valid scoring bundle is there, scoring is blocked." : "")
+        }
       >
         <div className="ready" role="group" aria-label="Scoring readiness">
           <Ready name="Service" state={health ? "ok" : checked.loading ? "busy" : "flag"}>
@@ -743,17 +749,12 @@ export function Datasets() {
               <thead>
                 <tr>
                   <th scope="col">Dataset / data as of</th>
-                  <th scope="col">Customers</th>
+                  <th scope="col" className="r">Customers</th>
                   <th scope="col">History / cutoff</th>
                   <th scope="col">Validation</th>
                   {detail && <th scope="col">Manifest hash</th>}
                   <th scope="col">Scoring</th>
-                  {manage && (
-                    <th scope="col">
-                      Action
-                      <Info text="Scoring again adds a new run and keeps the earlier one. Remove is offered only for a dataset nothing was scored on. While no valid scoring bundle is there, scoring is blocked." />
-                    </th>
-                  )}
+                  {manage && <th scope="col">Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -773,7 +774,7 @@ export function Datasets() {
                             </small>
                           )}
                         </td>
-                        <td className="num">{number(dataset.customer_count)}</td>
+                        <td className="r">{number(dataset.customer_count)}</td>
                         <td>
                           {ist(dataset.history_start, false)} to {ist(dataset.cutoff)}
                         </td>
@@ -825,7 +826,10 @@ export function Datasets() {
       </div>
 
       <div id="datasets-results" tabIndex={-1}>
-      <Panel title="3. View results">
+      <Panel
+        title="3. View results"
+        help="A failed or interrupted run publishes nothing. Retry adds a new run with the same dataset and the same scoring bundle; the stopped run stays in the list."
+      >
         {runs.length === 0 ? (
           <div className="empty">No run has been submitted.</div>
         ) : (
@@ -840,10 +844,7 @@ export function Datasets() {
                   </th>
                   <th scope="col">Scored with</th>
                   <th scope="col">Result</th>
-                  <th scope="col">
-                    Action
-                    <Info text="Retry adds a new run with the same dataset and the same scoring bundle; the stopped run stays in the list." />
-                  </th>
+                  <th scope="col">Action</th>
                 </tr>
               </thead>
               <tbody>

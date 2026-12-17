@@ -1,11 +1,13 @@
-// The Evidence tab: what the score rests on, the observed patterns, which return lines carry an observation, the
-// wardrobing indicator and the memo. With model detail on, the threshold slider too.
+// The Evidence tab: what the score rests on, the patterns that hold for the customer (the neutral measures behind a
+// closed "Other measures"), which return lines carry an observation, the memo and the wardrobing indicator: a panel of
+// its own when one of its signals fired, a row of the observed patterns when none did. With model detail on, the analyst
+// rules and the threshold slider too.
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Case, Curves, ScoreDistribution, Signal } from "../../api";
 import { useWorkspace } from "../../App";
 import { GateBadge } from "../../components/CustomerTable";
-import { Badge, Info, MeterRow, Panel, Row, Split, ist, number, plural, rupees, useModelDetail } from "../../components/ui";
+import { Badge, Info, MeterRow, Panel, Row, Split, ist, label, number, plural, rupees, useModelDetail } from "../../components/ui";
 import { GATE_HELP, GATE_LABEL, GATE_MEANING } from "../../derive";
 import { OBSERVATION_HELP, OBSERVATION_LABEL, canTellLines, commonWindow, expectedPhrase, lineTotals, patternHolds, signalOf, signalShare, signalValue, skuGroups, valueOf, type Observation } from "./lines";
 
@@ -17,7 +19,8 @@ export function Drivers({ data }: { data: Case }) {
   const [detail] = useModelDetail();
   const b = data.score_breakdown;
   const score = data.customer.risk_score;
-  const rules = data.rules_fired.length > 0 && (
+  // the rulebook is a report-only reference: it shows with model detail, beside the other internals
+  const rules = detail && data.rules_fired.length > 0 && (
     <>
       <h3>
         Analyst rules that would have fired
@@ -113,6 +116,14 @@ function PatternRow({ name, value, share, tone, help }: { name: string; value: s
   );
 }
 
+/** The wardrobing indicator has a panel of its own only when one of its signals fired; otherwise it is one row of the
+ *  observed patterns, so a card with a single figure never sits as a tall empty box. */
+export const wardrobingFired = (data: Case) => data.wardrobing.signals.length > 0;
+const WARDROBING_EMPTY: Record<string, string> = {
+  insufficient_evidence: "No item return to assess.",
+  incomplete: "Too few other customers in this dataset to compare with.",
+};
+
 export function Patterns({ data }: { data: Case }) {
   const primary = data.customer.primary_signals;
   const basket = data.customer.basket_expectation;
@@ -127,31 +138,48 @@ export function Patterns({ data }: { data: Case }) {
     day !== null && sameWindow !== null
       ? `day ${day} of ${sameWindow}`
       : [day !== null ? `day ${day} after delivery` : null, window && window.value !== null ? `${(window.value * 100).toFixed(0)}% into the window` : null].filter(Boolean).join(", ");
-  const nothing = primary.length === 0 && others.length === 0 && !timing;
+  const w = data.wardrobing;
+  const inline = !wardrobingFired(data);
+  const measures = (timing ? 1 : 0) + others.length;
   return (
     <Panel
       title="Observed patterns"
-      help="Counts from this customer's own lines, each with what it is a share of. The first rows, in orange, are the patterns the run found for this customer and the queue lists, the one the score leans on most first. A request the customer withdrew is not counted; a rejected one is."
+      help="Counts from this customer's own lines, each with what it is a share of. The rows in orange are the patterns the run found for this customer and the queue lists, the one the score leans on most first. Other measures are the neutral figures behind them. A request the customer withdrew is not counted; a rejected one is."
     >
-      {nothing ? (
-        <p className="muted">No return request to describe.</p>
-      ) : (
-        <div className="stack">
-          {primary.map((p) =>
-            p.tag === "returns_above_expected" && basket ? (
-              // the same units, expectation and range the Returns tab draws, in place of a bare z-score
-              <PatternRow key={p.tag} name={p.label} value={expectedPhrase(basket)} share={null} help="Units requested for return on mature sale lines against what other customers buying the same products request. The Returns tab draws it." />
-            ) : (
-              <PatternRow key={p.tag} name={p.label} value={signalValue(p)} share={signalShare(p)} tone="flag" help={p.family ? undefined : "Shown as evidence; not an input to the model."} />
-            ),
-          )}
-          {primary.length === 0 && <p className="small">None of the listed patterns: repeated claims, linked claims, late returns, returns well above expected, shared identifiers.</p>}
-          {timing && <PatternRow name={window?.label ?? "Median return time"} value={timing} share={window?.value ?? null} help="The median over this customer's counted, timed return requests. Return windows differ by product, so the position is a share of each line's own window." />}
-          {others.map((s) => (
-            <PatternRow key={s.code} name={s.label} value={signalValue(s)} share={signalShare(s)} />
-          ))}
-        </div>
-      )}
+      <div className="stack">
+        {primary.map((p) =>
+          p.tag === "returns_above_expected" && basket ? (
+            // the same units, expectation and range the Returns tab draws, in place of a bare z-score
+            <PatternRow key={p.tag} name={p.label} value={expectedPhrase(basket)} share={null} help="Units requested for return on mature sale lines against what other customers buying the same products request. The Returns tab draws it." />
+          ) : (
+            <PatternRow key={p.tag} name={p.label} value={signalValue(p)} share={signalShare(p)} tone="flag" help={p.family ? undefined : "Shown as evidence; not an input to the model."} />
+          ),
+        )}
+        {primary.length === 0 && (
+          <p className="small case-plain">
+            {measures === 0 ? "No return request to describe." : "None of the listed patterns: repeated claims, linked claims, late returns, returns well above expected, shared identifiers."}
+          </p>
+        )}
+        {inline && (
+          <PatternRow
+            name="Wardrobing indicator"
+            value={`${w.indicator_score === null ? "not available" : `${w.indicator_score} / 100`} · ${WARDROBING_EMPTY[w.status] ?? label(w.status)}`}
+            share={null}
+            help={["Integer points from the indicator's own signals; separate from the model score. None of them fired for this customer.", w.limitation].filter(Boolean).join(" ")}
+          />
+        )}
+        {measures > 0 && (
+          <details className="case-more">
+            <summary>Other measures ({measures})</summary>
+            <div className="stack">
+              {timing && <PatternRow name={window?.label ?? "Median return time"} value={timing} share={window?.value ?? null} help="The median over this customer's counted, timed return requests. Return windows differ by product, so the position is a share of each line's own window." />}
+              {others.map((s) => (
+                <PatternRow key={s.code} name={s.label} value={signalValue(s)} share={signalShare(s)} />
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
     </Panel>
   );
 }
@@ -213,9 +241,7 @@ export function LinesToCheck({ data, runId, onSeeLines }: { data: Case; runId: s
                     <li key={g.sku}>
                       <strong className="mono">{g.sku}</strong>
                       {g.style_id && <Link to={`/runs/${runId}/styles/${g.style_id}`}>{nameOf.get(g.style_id) ?? g.style_id}</Link>}
-                      <span>
-                        <ObservationChips customer={c} observations={g.observations} />
-                      </span>
+                      <ObservationChips customer={c} observations={g.observations} />
                       <span className="small num">
                         {g.toCheck} of {plural(g.lines, "line")}
                       </span>
@@ -255,6 +281,7 @@ export function LinesToCheck({ data, runId, onSeeLines }: { data: Case; runId: s
 }
 
 // ---------------------------------------------------------------- wardrobing indicator
+/** Shown when a signal of the indicator fired (wardrobingFired); otherwise the indicator is a row of the observed patterns. */
 export function Wardrobing({ data }: { data: Case }) {
   const w = data.wardrobing;
   return (

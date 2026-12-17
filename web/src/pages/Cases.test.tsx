@@ -120,6 +120,8 @@ describe("Cases", () => {
     const tiles = within(await screen.findByRole("group", { name: "Review queue by progress" }));
     expect(tiles.getByRole("button", { name: /^Not started: 90 of 120 cases in the queue/ })).toBeInTheDocument();
     expect(tiles.queryByText("Open")).toBeNull();
+    expect(document.querySelectorAll(".tiles .tile").length).toBe(4); // four at most, one row
+    expect(document.querySelector(".tiles")).toHaveClass("four");
     await userEvent.click(tiles.getByRole("button", { name: /^Escalated: 6 of 120 cases in the queue/ }));
     expect(address()).toBe("/runs/run-1/customers?state=escalated&show=review");
     await waitFor(() => expect(calls().some((f) => f.review_only === true && f.state === "escalated")).toBe(true));
@@ -225,18 +227,22 @@ describe("Cases", () => {
     ];
     show("/runs/run-1/customers?view=mine", open);
     const tiles = within(await screen.findByRole("group", { name: "My active cases" }));
-    expect(tiles.getByText("My active cases").closest(".tile")).toHaveTextContent("2 of the 120 cases in the review queue");
+    expect(tiles.queryByText("My active cases")).toBeNull(); // the total is the tab's count, not a tile as well
     expect(tiles.getByText("In Review").closest(".tile")).toHaveTextContent("50% of my active cases");
     expect(tiles.getByText("Escalated").closest(".tile")).toHaveTextContent("50% of my active cases");
-    for (const tile of document.querySelectorAll(".tiles .tile")) expect(tile.querySelector(".meter")).not.toBeNull(); // the three read alike
+    expect(document.querySelectorAll(".tiles .tile").length).toBe(2);
+    for (const tile of document.querySelectorAll(".tiles .tile")) expect(tile.querySelector(".meter")).not.toBeNull(); // the two read alike
     expect(screen.queryByText(/Open cases/)).toBeNull();
     expect(screen.getByRole("tab", { name: /My cases/ })).toHaveTextContent("2");
     expect(screen.getByRole("link", { name: "CASE-260909-00077" })).toHaveAttribute("href", "/runs/run-1/customers/W5401-C00077?from=view%3Dmine");
   });
 
-  it("finds any customer by search, with the contact columns", async () => {
+  it("finds any customer by search, with the contact under the customer and no tile", async () => {
     show("/runs/run-1/customers?view=all");
-    expect(await screen.findByText("a@example.test")).toBeInTheDocument();
+    expect((await screen.findByText("a@example.test")).closest("small")).toHaveTextContent("a@example.test · south");
+    expect(screen.queryByRole("columnheader", { name: /Email|Region/ })).toBeNull();
+    for (const name of [/^Status/, /^Next step/, /^Return rate/, /^Refunded/, /^Linked/]) expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
+    expect(document.querySelector(".tiles")).toBeNull();
     expect(calls().some((f) => f.review_only === false && !f.mine && f.search === "")).toBe(true);
     await userEvent.type(screen.getByLabelText("Search by customer ID, email or phone"), "C08645{Enter}");
     expect(address()).toBe("/runs/run-1/customers?view=all&search=C08645");
@@ -254,6 +260,10 @@ describe("Cases", () => {
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
     expect(screen.getByText("12 of 30 (40%)")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the members as a case list" })).toHaveAttribute("href", "/runs/run-1/customers?show=all&community_id=W5401-L1");
+    // the list across the top, then the graph beside the figures and links, then the members
+    const titles = [...document.querySelectorAll(".groups h2")].map((h) => h.textContent);
+    expect(titles).toEqual(["Groups (1)", "Group W5401-L1", "Group figures", "Members"]);
+    expect(document.querySelector(".groups .grid.even")!.querySelectorAll(":scope > .panel").length).toBe(2);
   });
 
   it("gives what is needed to tell a coordinated group from a household", async () => {
@@ -280,7 +290,13 @@ describe("Cases", () => {
     expect(table.getByText("1,200")).toBeInTheDocument();
     expect(table.getByText("300")).toBeInTheDocument();
     expect(screen.getByText("INR 1,500")).toBeInTheDocument();
-    // the patterns cell stays on one line on a phone
+    // six columns: in the queue or not under the account, the rank under the score, the units under the rate
+    expect(table.getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Account", "Score", "Status", "Patterns", "Return rate", "Refunded (INR)"]);
+    const first = within(table.getByRole("link", { name: "W5401-C00001" }).closest("tr") as HTMLElement);
+    expect(first.getByText("in the review queue")).toBeInTheDocument();
+    expect(first.getByText("rank 2")).toBeInTheDocument();
+    expect(first.getByText("60%").closest("td")).toHaveTextContent("9 of 15 units");
+    expect(table.getByText("not in the review queue")).toBeInTheDocument();
     expect(table.getByText("Linked claims").closest("td")).toHaveClass("patterns");
     expect(table.getByText("Linked claims").closest(".tip")).toHaveTextContent("claims matched by a linked account");
   });

@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { ApiError, allPages, api, type Candidate, type Curves, type Experiment, type ExperimentSummary, type Metric, type TruthExample } from "../api";
 import { useWorkspace } from "../App";
 import type { ReactNode } from "react";
-import { Badge, Callout, Info, LoadState, Meter, MeterRow, PageTitle, Panel, Row, Tile, label, number, percent, useLoad, type Tone } from "../components/ui";
+import { Badge, Callout, Fold, Info, LoadState, Meter, MeterRow, PageTitle, Panel, Row, Tile, label, number, percent, useLoad, useModelDetail, type Tone } from "../components/ui";
 import "../styles/analytics.css";
 
 // A metric is identified by code, ranking and slice (API contract 1.3.0). Its name and scope are display text:
@@ -473,34 +473,13 @@ function HeroCurves({ experimentId }: { experimentId: string }) {
         {shown && (
           <p className="small" role="status">
             At {number(shown.k)} alerts{budget === shown.k ? " (the budget)" : ""}: the model's queue holds {number(shown.model_abusers_caught)} customers labelled as return abuse in the benchmark and{" "}
-            {number(shown.model_legitimate_heavy_reviewed)} legitimate heavy returners; the rule's holds {number(shown.baseline_abusers_caught)} so labelled and{" "}
-            {number(shown.baseline_legitimate_heavy_reviewed)} legitimate heavy returners.
+            {number(shown.model_legitimate_heavy_reviewed)} of the {number(curves.legitimate_heavy_returners)} legitimate heavy returners (a return rate at or above{" "}
+            {percent(curves.heavy_returner_cutoff, 0)}); the rule's holds {number(shown.baseline_abusers_caught)} so labelled and {number(shown.baseline_legitimate_heavy_reviewed)} legitimate heavy
+            returners.
           </p>
         )}
       </figure>
-      {atBudget && (
-        <div className="tiles">
-          <Tile
-            name="Customers labelled as return abuse reached at the budget"
-            value={`${number(atBudget.model_abusers_caught)} of ${number(curves.abusers)}`}
-            note={`model / the rule reaches ${number(atBudget.baseline_abusers_caught)}`}
-          >
-            <Meter value={atBudget.model_abusers_caught / maxY} mark={atBudget.baseline_abusers_caught / maxY} tone="accent" />
-          </Tile>
-          <Tile
-            name="Alerts spent on legitimate heavy returners"
-            value={`${number(atBudget.model_legitimate_heavy_reviewed)} of ${number(curves.legitimate_heavy_returners)}`}
-            note={`model / the rule spends ${number(atBudget.baseline_legitimate_heavy_reviewed)}; heavy means a rate at or above ${percent(curves.heavy_returner_cutoff, 0)}`}
-          >
-            <Meter
-              value={atBudget.model_legitimate_heavy_reviewed / Math.max(1, curves.legitimate_heavy_returners)}
-              mark={atBudget.baseline_legitimate_heavy_reviewed / Math.max(1, curves.legitimate_heavy_returners)}
-              tone="accent"
-            />
-          </Tile>
-        </div>
-      )}
-      <button type="button" onClick={() => setTable((t) => !t)}>
+      <button type="button" aria-expanded={table} onClick={() => setTable((t) => !t)}>
         {table ? "Hide the table" : "Show the points as a table"}
       </button>
       {table && (
@@ -533,11 +512,11 @@ function HeroCurves({ experimentId }: { experimentId: string }) {
   );
 }
 
-function Manifest({ summary }: { summary: ExperimentSummary }) {
+function Manifest({ summary, open }: { summary: ExperimentSummary; open: boolean }) {
   const { run, dataset } = useWorkspace();
   const seeds = (list: number[]) => (list.length ? list.join(", ") : "not in this report");
   return (
-    <Panel title="Run manifest">
+    <Fold title="Run manifest" open={open}>
       <div className="manifest">
         <Row name="Experiment">{summary.experiment_id}</Row>
         <Row name="Config hash">
@@ -561,11 +540,11 @@ function Manifest({ summary }: { summary: ExperimentSummary }) {
           </Row>
         )}
       </div>
-    </Panel>
+    </Fold>
   );
 }
 
-function TruthReveal({ experimentId }: { experimentId: string }) {
+function TruthReveal({ experimentId, open }: { experimentId: string; open: boolean }) {
   const { run } = useWorkspace();
   const [shown, setShown] = useState(false);
   const truth = useLoad(async () => {
@@ -597,8 +576,9 @@ function TruthReveal({ experimentId }: { experimentId: string }) {
   const abusers = data ? data.examples.filter((e) => e.y_abuse === 1) : [];
   const hit = (set: Set<string> | null) => (set ? abusers.filter((e) => set.has(e.customer_id)).length : 0);
   return (
-    <Panel
+    <Fold
       title="Benchmark labels"
+      open={open}
       help="Private labels of the benchmark dataset. They are shown on this page only, never on a customer or style page."
     >
       {!shown && (
@@ -656,12 +636,13 @@ function TruthReveal({ experimentId }: { experimentId: string }) {
           {abusers.length > 40 && <p className="small">First 40 of {number(abusers.length)} customers labelled as return abuse in the benchmark shown.</p>}
         </>
       )}
-    </Panel>
+    </Fold>
   );
 }
 
 export function Evaluation() {
   const { experimentId = "" } = useParams();
+  const [detail] = useModelDetail(); // the sections that are closed for an analyst start open with model detail on
   const state = useLoad(() => (experimentId === "none" ? Promise.resolve(null) : api.experiment(experimentId)), [experimentId]);
   const experiment = state.data;
   if (experimentId === "none") {
@@ -711,17 +692,17 @@ export function Evaluation() {
       <LoadState state={state} />
       {experiment && summary && (
         <>
-          <div className="tiles">
+          <div className="tiles n4">
             <Tile
               name="Validation"
               value={summary.selection_status === "selected" ? "Model selected" : summary.selection_status === "no_selected_model" ? "No winner" : "Not completed"}
               note={summary.selected_candidate_id ? NAMES[summary.selected_candidate_id] ?? summary.selected_candidate_id : "Point-estimate gate at the 5% budget"}
             />
-            <Tile name="Final test" value={label(summary.final_test_status)} help="Run once on untouched benchmark data; no runner-up." />
             <Tile
-              name="Promoted to scoring"
-              value={summary.selected_model_id ? "Yes" : "No"}
-              note={summary.selected_model_id ? `Bundle ${summary.selected_model_id.slice(0, 16)}...` : "The return-rate baseline is active"}
+              name="Final test"
+              value={label(summary.final_test_status)}
+              note={summary.selected_model_id ? "Promoted to scoring" : "Not promoted: the return-rate baseline is active"}
+              help={"Run once on untouched benchmark data; no runner-up. A model is promoted to scoring only after it passes." + (summary.selected_model_id ? ` Promoted bundle: ${summary.selected_model_id}.` : "")}
             />
             {selected &&
               HEADLINE.map(([code, name, help]) => {
@@ -733,19 +714,11 @@ export function Evaluation() {
                   </Tile>
                 );
               })}
-            <Tile
-              name={neither ? "Without claim and timing features" : "Without timing features"}
-              value={percent(floor?.value)}
-              note={ablationRule ? `return-rate rule ${percent(ablationRule.value)}` : undefined}
-              help="Precision of the same model family on training data: what is left without the signals this benchmark makes sharp. The line is the return-rate rule on the same data."
-            >
-              <Meter value={floor?.value} mark={ablationRule?.value} tone="accent" />
-            </Tile>
           </div>
           <Callout>Benchmark result, not live performance: quote the gap to the rule, not the level.</Callout>
           <Panel
             title="Customers labelled as return abuse reached, against alerts used"
-            help="Benchmark labels joined to the selected run. The marker is the review budget; the two figures at it are what the queue buys and what it costs, each with the return-rate rule as the line."
+            help="Benchmark labels joined to the selected run. The marker is the review budget; the sentence under the chart says what the queue buys and what it costs at the point shown, for the model and for the return-rate rule."
           >
             <HeroCurves experimentId={experimentId} />
           </Panel>
@@ -756,9 +729,17 @@ export function Evaluation() {
           >
             <Scorecard data={data} />
           </Panel>
+          <Panel
+            title="Stress tests: one setting changed per test"
+            help={"Precision at the 5% budget of the frozen models on benchmark datasets that took no part in training. Diagnostic only; nothing is selected from them. The level moves with how often customers labelled as return abuse in the benchmark act; the ordering of rule and model does not. The gap is the result, not the percentage. The badge on a row is the gate against the rule on that dataset." + stressNote}
+          >
+            <StressWorlds experiment={experiment} selectedId={selected?.id ?? null} />
+          </Panel>
+          {/* background to the result: closed for an analyst, open with model detail on */}
           <div className="grid even">
-            <Panel
+            <Fold
               title="Which labelled behaviours are found"
+              open={detail}
               help="Share of the customers the benchmark labels with each kind of return abuse that the 5% budget reaches. One customer can be in more than one row."
             >
               <Key model={selected ? selected.name : "selected model"} />
@@ -793,8 +774,8 @@ export function Evaluation() {
                   </tbody>
                 </table>
               </div>
-            </Panel>
-            <Panel title="By benchmark dataset" help="Precision at the 5% budget on each validation dataset. The line on the model's bar is the rule on the same dataset.">
+            </Fold>
+            <Fold title="By benchmark dataset" open={detail} help="Precision at the 5% budget on each validation dataset. The line on the model's bar is the rule on the same dataset.">
               <div className="tablewrap">
                 <table>
                   <thead>
@@ -832,38 +813,26 @@ export function Evaluation() {
                   tone={(m) => (m.ranking === RULE ? "quiet" : "accent")}
                 />
               )}
-            </Panel>
-          </div>
-          <Panel
-            title="Where the model is wrong, and how it differs from the rule"
-            help="Groups overlap and are not added up. Most false positives are honest customers with repeated genuine delivery failures. Most missed customers labelled as return abuse in the benchmark acted only once."
-          >
-            <div className="grid even">
-              <div>
-                <MetricRows metrics={experiment.error_account.filter((m) => m.slice === "validation")} />
-              </div>
-              <div>
-                {experiment.error_account.some((m) => m.slice === "test") && <MetricRows metrics={experiment.error_account.filter((m) => m.slice === "test")} />}
-              </div>
-            </div>
-          </Panel>
-          <div className="grid even">
-            <Panel
+            </Fold>
+            <Fold
               title="Honest customers sent for review"
+              open={detail}
               help={"Share of each honest group that would be sent for review at the 5% budget, on training data. The line on the model's bar is the rule. Groups overlap; rows marked gate group are checked by the gate. Honest customers whose parcels genuinely went missing or arrived wrong more than once have a record that looks like repeated deceptive claims, so a claim-driven model is most likely to send them for review wrongly. Treat a claim-driven selection as a reason to look at the deliveries, not as a finding." + repeatNote}
             >
               <HonestGroups experiment={experiment} />
-            </Panel>
-            <Panel
-              title="Stress tests: one setting changed per test"
-              help={"Precision at the 5% budget of the frozen models on benchmark datasets that took no part in training. Diagnostic only; nothing is selected from them. The level moves with how often customers labelled as return abuse in the benchmark act; the ordering of rule and model does not. The gap is the result, not the percentage. The badge on a row is the gate against the rule on that dataset." + stressNote}
+            </Fold>
+            <Fold
+              title="Where the model is wrong"
+              open={detail}
+              help="Where the model is wrong, and how it differs from the rule. Groups overlap and are not added up. Most false positives are honest customers with repeated genuine delivery failures. Most missed customers labelled as return abuse in the benchmark acted only once."
             >
-              <StressWorlds experiment={experiment} selectedId={selected?.id ?? null} />
-            </Panel>
-          </div>
-          <div className="grid even">
-            <Panel
+              <MetricRows metrics={experiment.error_account.filter((m) => m.slice === "validation")} />
+              {experiment.error_account.some((m) => m.slice === "test") && <MetricRows metrics={experiment.error_account.filter((m) => m.slice === "test")} />}
+            </Fold>
+            <Fold
               title="Difficulty and what the result depends on"
+              open={detail}
+              note={floor ? `${neither ? "without claim and timing features" : "without timing features"} ${percent(floor.value)}` : undefined}
               help="The difficulty of the benchmark is a design setting with stated targets; these checks were made on training data before any validation data existed. A calibration figure is drawn against its target range; the line on the other bars is the return-rate rule. The model leans on two things this benchmark makes sharp, and how sharp is a setting of the benchmark: customers labelled as return abuse in the benchmark claim far more often than deliveries really fail, and honest customers rarely return in the last quarter of the window. Real customers blur both, so on real data both signals would be weaker. The figure without either family is the floor to keep in mind. The calibration levers changed, if any, are listed under the bars."
             >
               <MetricRows
@@ -873,25 +842,24 @@ export function Evaluation() {
               />
               <Row name="Calibration levers changed">{experiment.difficulty_calibration.calibrated ? experiment.difficulty_calibration.levers.join(", ") : "None"}</Row>
               <Row name="Calibration record">{experiment.difficulty_calibration.record_ref ?? "n/a"}</Row>
-            </Panel>
-            <Panel
+            </Fold>
+            <Fold
               title="Style signals and wardrobing indicator (report only)"
+              open={detail}
               help="These are reported, never gated. They are shown to an analyst as evidence and are not part of the model score."
             >
               <MetricRows metrics={[...experiment.style_metrics, ...experiment.wardrobing_metrics]} />
-            </Panel>
-          </div>
-          <div className="grid even">
-            <Panel title="Limits">
+            </Fold>
+            <Fold title="Limits" open={detail}>
               <ul className="facts">
                 {experiment.coverage_limitations.map((text) => (
                   <li key={text}>{text}</li>
                 ))}
               </ul>
-            </Panel>
-            <TruthReveal experimentId={experimentId} />
+            </Fold>
+            <TruthReveal experimentId={experimentId} open={detail} />
           </div>
-          <Manifest summary={summary} />
+          <Manifest summary={summary} open={detail} />
         </>
       )}
     </div>
