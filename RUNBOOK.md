@@ -1,7 +1,7 @@
 # ARAI runbook: start, stop, validate
 
 Commands are for PowerShell, run from the repository root
-(`F:\projects\Adaptive_Return_Abuser_Intelliengence`), on branch `main`, which contains every earlier branch
+(the folder you cloned ARAI into), on branch `main`, which contains every earlier branch
 (`git fetch origin; git checkout main`). On it the screens are those of the revamp of 17 Dec 2026 (section 4.2: one
 Cases workspace, a case page with tabs, Datasets as upload, score, view results), which replaced the screens built
 from the Penpot design of 21 Nov 2026 (`records\2026-11-21-penpot-coverage-checklist.md` describes those earlier
@@ -829,10 +829,10 @@ Run these in order. Each line says what a good result looks like.
 
 ```powershell
 # 1. Python tests. They start their own temporary PostgreSQL; the running server is not touched.
-uv run --no-sync pytest -q                          # "237 passed" in about 10 minutes
+uv run --no-sync pytest -q                          # all passed, about 10 minutes (the count was 253 on 26 Nov 2026; not re-run since)
 
 # 2. Front-end tests and type check
-cd web; npm test; npx tsc --noEmit; cd ..            # "30 passed"; tsc prints nothing
+cd web; npm test; npx tsc --noEmit; cd ..            # "153 passed" (17 Dec 2026); tsc prints nothing
 
 #    Python lint (rules in pyproject.toml; the version is pinned here because each ruff release changes its default rules)
 uvx ruff@0.16.8 check src tests scripts              # "All checks passed!"
@@ -1173,12 +1173,17 @@ with the same parameters and a bring-up restores the dump and syncs the artifact
 `aws cloudformation delete-stack --stack-name arai-demo`, then empty and delete the bucket by hand and delete the
 `/arai` parameters.
 
-### 8.10 Update the VM to a new release (last done on 26 Nov 2026)
+### 8.10 Update the VM to a new release (last done on 17 Dec 2026)
 
 The VM was brought up in October with the earlier screens and the two-person approval workflow (commit `3abbc7e`,
 tag `deployed-aws-2026-10-21`). On 26 Nov 2026 it was updated to `main` at `d88667e`: the screens of the Penpot
 design, the workflow Open, In Review, Escalated, Closed, the analyst view and API contract 3.3.0 (decisions AM-76 to
-AM-80). An update is a backup, a new release and a bring-up, then, when the stored results of earlier runs lack what
+AM-80). On 17 Dec 2026 it was updated three times with the same steps and no reload of the demonstration data:
+to `c52992c` (shorter on-screen copy), to `92a571d` (the revamped screens of section 4.2) and to `3306f0e` (their
+cleanup); the API contract served is 3.4.0. Each time the release that was running was kept beside the new one as
+`release/arai-<commit>.tar.gz` (`arai-8d984b9`, `arai-c52992c`, `arai-92a571d`); to go back, copy one of them over
+`release/arai.tar.gz` and run the bring-up again. After these updates the health endpoint, the site and the text of
+the served bundle were checked; nobody signed in to check the pages, and the browser walkthrough was not run. An update is a backup, a new release and a bring-up, then, when the stored results of earlier runs lack what
 the new screens show, a reload of the demonstration data. These are the steps as they were run, from the repository
 root on `main`, with a profile for account 819717422656 (`aws login --profile arai --region ap-south-1`, then
 `$env:AWS_PROFILE = "arai"; $env:AWS_DEFAULT_REGION = "ap-south-1"`).
@@ -1213,7 +1218,7 @@ aws ssm get-command-invocation --command-id <id> --instance-id $id --query Statu
 
 # 4. check before touching any data
 curl.exe -s https://arai-demo.duckdns.org/api/v1/health                      # alive, scoring_ready, promoted_model_ready true
-curl.exe -s https://arai-demo.duckdns.org/api/v1/openapi.json | Select-String '"version": ?"3.3.0"'
+curl.exe -s https://arai-demo.duckdns.org/api/v1/openapi.json | Select-String '"version": ?"3.4.0"'
 ```
 
 Open https://arai-demo.duckdns.org and sign in: on the release of that date the dark top bar and the sidebar with

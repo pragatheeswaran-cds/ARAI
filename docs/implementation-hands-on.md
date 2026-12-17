@@ -398,7 +398,7 @@ npm run dev          # terminal 3: http://127.0.0.1:5173 with live reload, using
 1. In `web/src/derive.ts`, find `STATE_LABEL` and change `in_review: "In Review"` to `"Under Review"`. The queue's
    Status column changes as you save.
 2. Run `npx vitest run`. One test fails, the one that expects "In Review". That is the test doing its job.
-3. Undo your edit (`git checkout web/src/derive.ts`) and run the tests again: 30 pass.
+3. Undo your edit (`git checkout web/src/derive.ts`) and run the tests again: all pass (153 on 17 Dec 2026).
 
 **When presenting:** point out what is *not* on the screens. No screen says fraud or confidence, and the score is
 described as "not a probability". The Dashboard says "in the review queue", and only a customer is ever "flagged for
@@ -486,7 +486,7 @@ a good example to tell: the review saved a sealed test from being spent on a que
 | `uv run --no-sync pytest tests\test_evaluation.py -q` | Budget, gate, bootstrap | 5 s |
 | `uv run --no-sync pytest tests --ignore=tests\e2e -q` | Everything: 253 tests, with a private PostgreSQL started for the run | 22 min |
 | `cd web; npx vitest run` | The screens' logic: 30 tests | 7 s |
-| `uv run --no-sync python tests\e2e\walkthrough.py` | A real browser through every screen: 71 checks (needs the server and the twelve snapshots, `RUNBOOK.md` 4.1) | 3 min |
+| `uv run --no-sync python tests\e2e\walkthrough.py` | A real browser through every screen: about 119 checks since the rewrite of 17 Dec 2026, not run since (71 before it; needs the server and the twelve snapshots, `RUNBOOK.md` 4.1) | 3 min |
 | `uv run python scripts\spec_package.py` | The specification package: hashes, links, acceptance register | 10 s |
 
 Three tests worth reading, because each protects something you will claim:

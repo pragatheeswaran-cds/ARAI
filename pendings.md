@@ -7,7 +7,7 @@
 > `RUNBOOK.md`, `HANDS-ON.md` and `CONTEXT.md` were revised to the new screens on 17 Dec.
 > `tests\e2e\walkthrough.py` was updated to the new navigation on 2026-12-17 but has not been run since, so the
 > counts quoted below (71 of 71, 75 of 75) are from before that update. Open from this: run the walkthrough against
-> a loaded instance; republish the hosted deck from `docs/demo-deck/`; retake the screenshots under `reports/ui/`.
+> a loaded instance; retake the screenshots under `reports/ui/`. (The hosted deck was updated from `docs/demo-deck/` on 17 Dec 2026.)
 
 > **Update, 22 Nov 2026.** `main` now contains everything listed below as waiting for a merge (item 2.1 is done:
 > `deploy-and-snapshots`, which held `year-of-snapshots` and every other branch, was merged into `main` on 21 Nov).
