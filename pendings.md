@@ -1,5 +1,14 @@
 # Pending items (17 Oct 2026)
 
+> **Update, 17 Dec 2026.** The screens were revamped (`main` at `3306f0e`): one Cases workspace with the views Review
+> queue, My cases, All customers and Linked groups, a case page with tabs, Datasets as upload, score, view results,
+> and the wording Not started, coordinated group, Customer-driven and dataset on screen. The screen names in the
+> notes below are those of their dates. `docs/demo-script.md`, the deck in `docs/demo-deck/`, `README.md`,
+> `RUNBOOK.md`, `HANDS-ON.md` and `CONTEXT.md` were revised to the new screens on 17 Dec.
+> `tests\e2e\walkthrough.py` was updated to the new navigation on 2026-12-17 but has not been run since, so the
+> counts quoted below (71 of 71, 75 of 75) are from before that update. Open from this: run the walkthrough against
+> a loaded instance; republish the hosted deck from `docs/demo-deck/`; retake the screenshots under `reports/ui/`.
+
 > **Update, 22 Nov 2026.** `main` now contains everything listed below as waiting for a merge (item 2.1 is done:
 > `deploy-and-snapshots`, which held `year-of-snapshots` and every other branch, was merged into `main` on 21 Nov).
 > The latest work, now on `main`: the screens of the Penpot design, the workflow Open, In Review,
@@ -15,7 +24,7 @@
 > | P5 | Merge `penpot-implementation` into `main` | Done 22 Nov: `main` holds all of it |
 > | P6 | Making the model itself use contact links (a paired control run, or new features built on them) | Decided 22 Nov: left as it is. The links stay evidence for the analyst |
 > | P7 | Which world the demonstration uses | Decided 22 Nov: W5401 stays. It predates the contact columns, so it shows none; a world generated now shows them (RUNBOOK 4.2) |
-> | P8 | Slide deck in `docs/demo-deck/` still shows the earlier screens and the two-person approval story | Decided 22 Nov: left until a presentation is scheduled |
+> | P8 | Slide deck in `docs/demo-deck/` still shows the earlier screens and the two-person approval story | Decided 22 Nov: left until a presentation is scheduled. 17 Dec: the slides' text and speaker notes in the repository now use the new screens and the clear, escalate, close workflow; the hosted page has not been republished from them |
 > | P9 | Update the demonstration VM to the new screens | Done 26 Nov: the VM runs `main` at `d88667e` (contract 3.3.0); W5401 and its twelve snapshots were cleared, loaded and scored again with the three August outcomes (RUNBOOK 8.10, as run). The October release is tag `deployed-aws-2026-10-21` |
 > | P15 | Sign in with a user name and a password in place of the list of personas (AM-81, contract 3.4.0): accounts, roles and password hashes kept by ARAI, managed by an admin in People & access | Built 27 Nov; see RUNBOOK 2.8 and 8.5 |
 > | P10 | Branches on GitHub whose work `main` contains | Decided 22 Nov: all kept as markers; `main` is the one to use |

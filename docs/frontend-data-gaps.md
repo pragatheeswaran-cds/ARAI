@@ -7,6 +7,10 @@ screens show, says whether the current API contract (`web/src/api-types.ts`, gen
 
 **Status (15 Oct 2026).** Every row below is now served by API contract 1.12.0 or derived in `web/src/derive.ts`; the screens are built. `docs/frontend-data-plan.md` records what was decided and where each item landed. This document stays as the record of the gap analysis.
 
+**Note (17 Dec 2026).** The screens were revamped on 17 Dec 2026 (one Cases workspace, a case page with tabs,
+Datasets as upload, score, view results). The screen names, panels and labels in this document are those of the
+October design canvas and are kept as written; for the current screens see `README.md` and `RUNBOOK.md` section 4.2.
+
 **How to use it.** For each row marked *Missing* or *Derivable*, decide one of: (a) add it to the API
 response, (b) derive it in the frontend from fields that exist, (c) compute it in the ML pipeline and
 publish it with the run, or (d) serve it from a synthetic fixture until (a)–(c) land. The last column

@@ -5,6 +5,10 @@ Written 2026-10-14 against branch `frontend` (commit c53ce9e), after reading the
 the store (`src/arai/service/store.py`, `migrations/`), the read models (`views.py`), the API (`api.py`) and the
 data contracts (`data-schema.yaml`, `features.yaml`, `reason-groups.yaml`, `experiment.yaml`).
 
+**Note (17 Dec 2026).** The screens were revamped on 17 Dec 2026. The screen names, panels and labels in this plan
+are those of the October design and are kept as written; for the current screens see `README.md` and `RUNBOOK.md`
+section 4.2.
+
 **Short version.** The gaps document is right about the big absences (memo, counterfactuals, review workflow,
 communities) but wrong or too pessimistic on about a third of its rows: a lot of what it marks *Missing* is
 already computed by the pipeline and either stored but not served, or folded into free text. The genuinely

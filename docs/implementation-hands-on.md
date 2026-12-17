@@ -373,8 +373,10 @@ that marks the run succeeded.
 
 With the server from step 8 still running, open http://127.0.0.1:8000 and choose **Arjun**.
 
-**Walk** Dashboard, Risk Queue, a case, Customers, Network Graph, Products / SKU, Analytics. `HANDS-ON.md` has the
-guided tour with what to look for on each; twenty minutes of it is enough here.
+**Walk** Dashboard, Cases (the views Review queue, My cases, All customers and Linked groups), a case with its tabs,
+Products / SKU, Analytics and Datasets. `HANDS-ON.md` has the guided tour with what to look for on each; twenty
+minutes of it is enough here. Tick **Model detail** in the header to see the identifiers and score internals the
+screens keep back by default.
 
 **Read**
 
@@ -398,8 +400,10 @@ npm run dev          # terminal 3: http://127.0.0.1:5173 with live reload, using
 2. Run `npx vitest run`. One test fails, the one that expects "In Review". That is the test doing its job.
 3. Undo your edit (`git checkout web/src/derive.ts`) and run the tests again: 30 pass.
 
-**When presenting:** point out what is *not* on the screens. No screen says fraud, confidence or probability. The
-dashboard says "suspected". The browser walkthrough checks for those words and fails if one appears.
+**When presenting:** point out what is *not* on the screens. No screen says fraud or confidence, and the score is
+described as "not a probability". The Dashboard says "in the review queue", and only a customer is ever "flagged for
+review". The browser walkthrough checks for those words and fails if one appears (`tests\e2e\walkthrough.py` was
+updated to the new navigation on 2026-12-17 but has not been run since).
 
 ---
 
@@ -425,7 +429,7 @@ uv run --no-sync python scripts\handson\lab5_api.py --act
   audit log, newest first: close by Ravi; escalate by Arjun; open by Arjun
 ```
 
-Then look at the same case in the browser, and at **Audit Log** in the sidebar.
+Then look at the same case in the browser (its progress steps and its Notes tab), and at **Audit log** in the sidebar.
 
 **What it shows.** The status of a case is not stored. It is derived from the append-only list of reviews: the
 latest workflow event decides. Nothing is ever edited or deleted, so the record of who did what cannot be rewritten.

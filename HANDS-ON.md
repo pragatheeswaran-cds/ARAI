@@ -98,13 +98,18 @@ curl.exe -s http://127.0.0.1:8000/api/v1/health
 
 Open http://127.0.0.1:8000. The sign-in page lists six people (the development login, RUNBOOK 2.5). Choose **Admin**.
 
-1. Go to **Configuration** (the Datasets & runs page). Under **Register a snapshot**, choose the eight files of
-   `data\EXP-20261005-04\artifacts\worlds\W5401.as-of-2026-06-09\operational` (the manifest and the seven CSVs) and
-   click **Validate and register**.
-2. In **Registered datasets**, click **Score with the active bundle** on the new row. Watch the run's stages (Ingest,
-   Features, Detection, Investigation) turn done in a few seconds.
-3. Try a broken upload: choose only some of the files and click **Validate and register**. It is refused and names
-   what is missing. Nothing is stored.
+On screen a snapshot is called a **dataset** and its cutoff reads **Data as of**.
+
+1. Go to **Datasets**. The page is three steps: 1 Upload, 2 Score, 3 View results. Under **1. Upload a dataset**,
+   drop or choose the eight files of
+   `data\EXP-20261005-04\artifacts\worlds\W5401.as-of-2026-06-09\operational` (the manifest and the seven CSVs). The
+   **Required files** checklist ticks each one. Click **Validate and register**.
+2. Click **Score it now** in the message that follows, or **Score with the active bundle** on the new row under
+   **2. Score**. The run appears under **3. View results**; while it runs the page shows its stages (Ingest,
+   Features, Detection, Investigation), and a few seconds later the row reads succeeded with its result and a
+   **View results** button.
+3. Try a broken upload: choose only some of the files and click **Validate and register**. The checklist marks the
+   others *missing* and the page answers *Nothing was uploaded.* Nothing is stored.
 
 Now load every other month, plus three review outcomes recorded on the August snapshot (second terminal):
 
@@ -112,94 +117,119 @@ Now load every other month, plus three review outcomes recorded on the August sn
 uv run --no-sync python scripts\history_demo.py --load      # about 10 minutes; safe to rerun
 ```
 
-**You should see** twelve snapshots of W5401 in **Registered datasets** and a scored run for each. The last line
-printed reads `Since the previous snapshot (2026-08-09): 249 in both queues, 35 new, 22 left, 2 decided before`.
+**You should see** twelve datasets of W5401 under **2. Score**, one for each month, and a scored run for each under
+**3. View results**. The last line printed reads
+`Since the previous snapshot (2026-08-09): 249 in both queues, 35 new, 22 left, 2 decided before`.
 **Why:** an admin registers and scores; an admin does not review cases (open any case: no note or decision controls).
 
 ## 6. As Ravi: read the Dashboard
 
-**Sign out** (top right) and choose **Ravi** (reviewer and approver, the lead in this exercise).
+**Sign out** (at the foot of the sidebar) and choose **Ravi** (reviewer and approver, the lead in this exercise).
 
-**You should see** the **Overview Dashboard** of W5401 with 5,676 customers scored and 284 in the queue: total returns
-and the suspected return rate for the chosen period, the suspected loss trend, the risk levels (Critical, High, Medium,
-Low), the observed patterns and the returns by channel. Change **Period** and the totals and the trend follow; the risk
-levels do not, because they are as of the snapshot. Below it are the comparison of the model with the return-rate rule
-and a panel **Since the previous snapshot of W5401 (09 Aug 2026)**: 249 also in the previous queue, 35 new, 22 left,
-2 closed on an earlier snapshot. **Why:** the queue is 5% of the customers who can be ranked, so a
-team of reviewers can work through it. The rule would flag mostly honest heavy returners.
+**You should see** the **Dashboard**. The header reads **Data as of** 09 Sep 2026 and **Cases in queue** 284 of 284
+budget. Five tiles: Return rate, Refunded, In the review queue (284, 5.0% of ranked customers), Not started, and
+Refunded to customers in the queue. Below them: refunds paid by where the customer's review stands, review outcomes
+so far, **Risk level** (Critical, High, Medium, Low), **Case progress** and **Patterns in the queue**, then **Start
+here** with **Open the review queue**. Open **More** at the foot of the page: **Returns over time** has a **Period**
+selector, and the chart follows it; the risk levels do not, because they are as of the dataset. **Returns by channel**
+and **Since the previous dataset (09 Aug 2026)** are there too: 249 also in the previous queue, 35 new to the queue,
+22 left the queue, 2 closed on an earlier dataset.
 
-## 7. The Risk Queue
+Tick **Model detail** at the right of the header. The header now also reads Source W5401, Customers scored 5,676 and
+Queue threshold 95.5, and **More** gains two panels: **Measured against benchmark labels** and **Model and
+return-rate rule compared**. Leave it ticked for the next exercise. **Why:** the queue is 5% of the customers who can
+be ranked, so a team of reviewers can work through it. The rule would send mostly honest heavy returners.
 
-Open **Risk Queue**. The four tiles count the cases: all of them, Critical and High, Medium, Low. Critical is a
-customer selected for review who is also in a detected ring.
+## 7. Cases: the review queue
 
-1. **Model and return-rate rule** → *Selected by the rule, not by the model*: customers a plain return-rate rule would
-   have sent, mostly honest heavy returners and buyers of defective products.
-2. Back to *All*. **History** → *Decided on an earlier snapshot*: W5401-C08645 (confirmed after escalation on the
-   August snapshot by Ravi) and W5401-C07084 (cleared by Meera), each back in the September queue as a new case.
-3. **Show** → *Cleared heavy returners*: people with high return rates the model left out, each with the reason.
-4. Clear the filters, search **W5401-C08645**, then click **Export this view as CSV**.
+Open **Cases**. It has four views: **Review queue**, **My cases**, **All customers** and **Linked groups**. In the
+review queue four tiles count the cases by progress (Not started, In Review, Escalated, Closed), and the **Level**
+chips count them by level: Critical is a customer selected for review who is also in a coordinated group (the screens'
+name for a detected ring); High is the rest of the queue.
+
+1. **More filters** → **Model and return-rate rule** → *Selected by the rule, not by the model* (the filter shows
+   while Model detail is ticked): customers a plain return-rate rule would have sent, mostly honest heavy returners
+   and buyers of defective products.
+2. **Clear filters**. **More filters** → **History** → *Decided on an earlier dataset*: W5401-C08645 (confirmed after
+   escalation on the August snapshot by Ravi) and W5401-C07084 (cleared by Meera), each back in the September queue
+   as a new case.
+3. **Show** → *Cleared heavy returners*: people with high return rates the model left out; the **i** on a row gives
+   the reason.
+4. Clear the filters, search **C08645**, then click **Export this view as CSV**.
 
 **You should see** the CSV open with one row per customer in the current view and no note text. **Why:** filters change
 what is shown, never a score or the run's selection.
 
 ## 8. A case, start to finish: clear, or escalate and close
 
-1. Still as **Ravi**, filter **Status** → *Open*, open any case, and read the tabs: **evidence** (expected against actual
-   returns and why the score is high), **returns** (every return line with its reason code), **linked accounts**
-   (shared addresses, cards or devices), **history** (every monthly snapshot this customer appears in) and **notes**.
-2. Note the case id, sign out, and sign in as **Arjun** (reviewer only). Open the same case. Choose a reading
-   (*Needs investigation*), write a note and click **Open case**. Then write another note and click **Escalate
-   Case**. The status becomes *Escalated*. Arjun is not offered the outcome: *Closing an escalated case needs the
-   approver (lead) role.* On a second case, open it and click **Clear Case**: it closes as cleared, with no second person.
-3. Sign out and sign in as **Ravi**. The bell in the top bar shows the escalation, and the queue shows a band
-   **Escalated, awaiting an outcome** with Arjun's case. Open it, write a note and click **Close: confirmed** (or
-   **Close: not confirmed**). The outcome is recorded under Ravi's name, and Arjun's bell tells him his case was closed.
-4. In the **Risk Queue**, tick three *Open* cases, write one note in the bar that appears and click **Open**: all three
-   are opened at once, and **Investigations** in the sidebar lists the cases you have open.
+1. Still as **Ravi**, filter **Status** → *Not started* and open any case. The case page has the progress steps (Not
+   started, In Review, Escalated, Closed), five figures of the customer (Risk score, Return rate, Returned of
+   ordered, Refunded, Linked accounts) and five tabs: **Evidence** (what drives the score, the observed patterns, the
+   return lines to check and the memo), **Linked accounts** (shared addresses, cards or devices), **History** (every
+   monthly dataset this customer appears in), **Notes** and **Returns** (returned against expected, and every return
+   line with its reason code and its observation).
+2. Note the case id, sign out, and sign in as **Arjun** (reviewer only). Open the same case and click **Start
+   review**: the decision panel opens beside the evidence. Choose a reading (*Needs investigation*), keep or rewrite
+   the note and click **Start review** in the panel. Then click **Clear or escalate**, write another note (a reason
+   chip puts one in) and click **Escalate case**. The progress steps read *Escalated*. Arjun is not offered the
+   outcome: *Closing an escalated case needs the approver (lead) role.* On a second case, start the review and click
+   **Clear case**: it closes as cleared, with no second person.
+3. Sign out and sign in as **Ravi**. The bell in the header shows the escalation, and the review queue shows a band
+   **Escalated, awaiting an outcome** with Arjun's case. Open it, click **Record the outcome**, write a note and click
+   **Close: confirmed** (or **Close: not confirmed**). The outcome is recorded under Ravi's name, and Arjun's bell
+   tells him his case was closed.
+4. In the **Review queue**, tick three *Not started* cases, write one note in the bar that appears and click **Start
+   review**: all three are started at once, and the **My cases** view lists the cases you hold.
 
-**You should see** each step in **Audit Log**, newest first. **Why:** the analyst who reads the evidence decides to
+**You should see** each step in **Audit log**, newest first. **Why:** the analyst who reads the evidence decides to
 clear or escalate; a lead records what the investigation team found. No action here suspends an account or refunds an order:
 the product records the human decision only.
 
 Click **Download case summary** on any case for a printable hand-off.
 
-## 8a. Customers, the network, the audit log and your profile
+## 8a. All customers, linked groups, the audit log and your profile
 
-1. Open **Customers**. Search **C08645** and open the customer. **You should see** Customer Intelligence: orders,
-   returns, refunds, how long after delivery this customer returns, orders and returns by month, the reasons given,
-   a comparison with the run, the categories returned and the accounts that share identifiers with this one. Email,
-   phone and region read *not in this snapshot* for W5401, which was written before those columns existed; a world
-   generated now carries them, and its linked accounts and rings also use a shared phone or mailbox (RUNBOOK section 4.2).
-2. Click **View Network Graph** (or open **Network Graph** in the sidebar). **You should see** the ring drawn: five
-   accounts on a circle, the four in the queue filled, a line for each pair sharing identifiers and a heavier line
-   where their claims matched. The list beside it holds every group of the run, rings first.
-3. Open **Audit Log**: every open, clear, escalate and close of this snapshot, newest first, with who did it.
-4. Click the person icon in the top bar: **Profile** shows your name, role, status, when the account was created and
-   your last login. Nothing can be edited there; identity belongs to the sign-in.
+1. In **Cases** open the **All customers** view. Search **C08645** and open the customer. **You should see** the same
+   case page as in exercise 8; on the **Returns** tab are returned against expected, orders and returns by month,
+   when in the return window this customer returns, the reasons given, the styles returned and every return and order
+   line, and on the **Linked accounts** tab the accounts that share identifiers with this one. With Model detail
+   ticked the line under the title reads *region, email and phone are not in this dataset* for W5401, which was
+   written before those columns existed; a world generated now carries them, and its linked accounts and rings also
+   use a shared phone or mailbox (RUNBOOK section 4.2).
+2. On the **Linked accounts** tab click **See the group in Cases** (or open the **Linked groups** view of Cases).
+   **You should see** the coordinated group drawn: its accounts on a circle, those in the review queue filled, a line
+   for each pair sharing identifiers and a heavier line where their claims matched. The list beside it holds every
+   group of the run.
+3. Open **Audit log**: every review started, clear, escalation and close of this dataset, newest first, with who did
+   it.
+4. Click **Profile** at the foot of the sidebar: it shows your name, roles, status, when the account was created and
+   your last sign-in. On the development login nothing can be edited there; identity belongs to the sign-in.
 
-**Why:** the design's sidebar names these pages; each is a different cut of what the run already stored.
+**Why:** each of these is a different cut of what the run already stored.
 
 ## 9. A year of one customer's history
 
-Search **W5401-C08645** and open the **history** tab.
+Search **C08645**, open the case and its **History** tab.
 
 **You should see** twelve rows from 9 Oct 2025 to 9 Sep 2026: not ranked in October (one month of history is not enough),
 rank 255 in November, selected for review in nine months, closed as confirmed on the August snapshot by Ravi. **Why:** each month is
 scored on its own; the review restarts each month, with earlier decisions shown, not carried over.
 
-Then open the October snapshot's queue (**Configuration** → the 9 Oct 2025 run → **View results**). It is empty and
-says why: nobody has the three settled purchase lines the model needs yet.
+Then open the October dataset's queue: choose 09 Oct 2025 in the **Data as of** switcher of the header (or
+**Datasets** → **3. View results** → **View results** on that run). It is empty and says why: nobody has the three
+mature sale lines the model needs yet. Switch back to 09 Sep 2026 afterwards.
 
 ## 10. Products / SKU
 
-Open **Products / SKU**. The page counts the styles, the high-risk ones and the overall return rate, and lists every
-style with its risk level, its return rate and the rate of its category. Filter **Verdict** by a state such as
-*Abuse target* and open a style.
+Open **Products / SKU**. Three tiles count the styles by reading: **Quality issue** (owner: Merchandising),
+**Customer-driven** (owner: Returns policy) and **Normal**. Below them a panel sets two styles with similar return
+rates and different stories side by side, and the list has every style with its reading, its return rate against
+similar styles and its returners in the review queue. Click the **Customer-driven** tile and open a style.
 
-**You should see** a rule-based reading of the style with its supporting and contradictory signals, how concentrated
-its returns are among a few returners, its return rate by month against the category, its linked claimants and its
-SKU drill-down. **Export** downloads the list as CSV. **Why:** coordinated groups target particular
+**You should see** a rule-based reading of the style (**Product or customer pattern**) with its supporting and
+contradictory signals, its rate against similar styles, the reasons given and who returned it; further sections open
+on request: sizes, customer concentration, when in the window, the scores of the returners, the return rate by month,
+and the evidence with the SKUs. **Export** downloads the list as CSV. **Why:** coordinated groups target particular
 styles; this view finds them from the product side rather than the customer side.
 
 ## 11. Analytics (the evaluation)
@@ -207,19 +237,21 @@ styles; this view finds them from the product side rather than the customer side
 Open **Analytics**.
 
 **You should see** the result on five untouched simulated test worlds. Of the customers the model sends for review at
-the 5% budget, 76.6% are abusers, against 21.8% for the return-rate rule. The page also shows the gate's protected
-honest groups and what the result depends on. Click **Reveal simulated truth** to see the answers for the demonstration
-world. They appear only on this page, never on a case.
+the 5% budget, 76.6% are abusers (the page says "labelled as return abuse in the benchmark"), against 21.8% for the
+return-rate rule. The page also shows the gate's protected honest groups and what the result depends on, in sections
+that open on request (they start open while Model detail is ticked). In the **Benchmark labels** section click
+**Reveal benchmark labels** to see the answers for the demonstration world. Per customer they appear only on this
+page, never on a case.
 
 ## 12. As Priya and as Admin: roles and access
 
 1. Sign in as **Priya** (viewer). Every screen reads, but there is no note, decision, export or scoring control.
 2. Sign in as **Admin** and open **People & access**. Everyone who has signed in is listed, with each role and where it
    comes from, plus status, last sign-in and open sessions.
-3. Click **Disable** on Arjun's row, give a reason, and confirm. Sign out and try to sign in as **Arjun**: refused,
-   *This account is disabled. Ask an administrator.*
-4. Sign in as **Admin** again, click **Enable** on Arjun, and look at the **Sign-in log** below the list: the disable and
-   enable are there with your name and reason.
+3. Click **Manage** on Arjun's row, then **Disable**; give a reason and confirm. Sign out and try to sign in as
+   **Arjun**: refused, *This account is disabled. Ask an administrator.*
+4. Sign in as **Admin** again, click **Manage** on Arjun's row and **Enable**, and look at the **Sign-in log** below
+   the list: the disable and enable are there with your name and reason.
 
 **Why:** roles come from the identity source (Keycloak groups on a shared deployment). ARAI never edits them, but an
 admin can take access away at once (RUNBOOK 2.7).
@@ -254,8 +286,11 @@ back. Stop the instance with Ctrl+C in terminal 1 (RUNBOOK 2.1 and 2.4).
 uv run --no-sync pytest -q                                    # "237 passed", about 10 minutes
 cd web; npm test; npx tsc --noEmit; cd ..                     # "30 passed"
 uvx ruff@0.16.8 check src tests scripts                       # "All checks passed!"
-uv run --no-sync python tests\e2e\walkthrough.py              # with the instance up: "71 of 71 checks passed"
+uv run --no-sync python tests\e2e\walkthrough.py              # with the instance up: "N of N checks passed"
 ```
+
+`tests\e2e\walkthrough.py` was updated to the new navigation on 2026-12-17 but has not been run since, so its count
+("71 of 71" before the update) is not confirmed for the new screens.
 
 ## 16. Optional: single sign-on with Keycloak
 
