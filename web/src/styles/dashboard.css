@@ -1,29 +1,82 @@
-/* Dashboard (pages/Overview.tsx). Shared building blocks are in styles.css; only what this page adds is here. */
+/* Dashboard (pages/Overview.tsx). Shared building blocks are in styles.css; only what this page adds is here.
+   One grid for the whole page: every row of cards has the same 16px gap as the space between rows. */
 
-/* the period the whole-dataset figures cover, said once above their tiles */
+/* the period the whole-dataset figures cover, said once above the tiles */
 .dash-period { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+
+/* five equal tiles in one row. Names may take two lines, so the value and its note sit at the bottom of the tile
+   and line up across the row whatever the name's length. */
+.tiles.dash-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.dash-tiles .tile { height: 100%; gap: 4px; }
+.dash-tiles .tile-name { align-items: flex-start; line-height: 1.35; }
+.dash-tiles .tile-name .info { flex: none; }
+.dash-tiles .tile-value { margin-top: auto; padding-top: 6px; line-height: 1.2; }
+.dash-tiles .tile-note { line-height: 1.35; }
+
+/* rows of cards */
+.dash-row { display: grid; gap: 16px; margin-bottom: 16px; align-items: stretch; }
+.dash-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dash-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dash-row.fit { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.dash-row:empty { display: none; }
+.dash-row > .panel { margin-bottom: 0; min-width: 0; }
+
+/* meter rows: the name on the left, its figures on the right, on one baseline */
+.panel .pair { align-items: baseline; }
+.panel .pair > strong { min-width: 0; }
+.panel .pair .num { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.dash-row.three .pair .num { flex: none; white-space: nowrap; }
+/* a name that opens the list it counts */
+.panel .pair a { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.panel .pair a:hover { text-decoration-thickness: 2px; }
 
 /* refunds by review stage: thicker bars, so four rows of very different size still read as one picture */
 .dash-caveat { margin: 0 0 12px; font-size: 12.5px; font-weight: 600; }
 .dash-funnel .meter { height: 18px; border-radius: 5px; }
-.dash-funnel .pair, .dash-compare .pair, .dash-trend .pair { flex-wrap: wrap; }
+.dash-funnel .pair, .dash-compare .pair { flex-wrap: wrap; }
 
-/* review outcomes: four figures in two columns over the split that draws them, then the comparisons */
-.panel .stats.dash-outcomes { grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 8px; }
-.dash-versus { margin: 12px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+/* review outcomes: three figures, the bar that draws them, one sentence. The figures carry the bar's colours,
+   so the bar's own legend (the same three numbers again) is not shown. The pair of cards has one height:
+   the figures stay at the top and the bar and sentence at the bottom. */
+.dash-row.two > .panel { display: flex; flex-direction: column; }
+.dash-outcomes { display: flex; flex-direction: column; gap: 14px; flex: 1; }
+.dash-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.dash-figures > div { min-width: 0; }
+.dash-figures dt { font-size: 12px; color: var(--ink-2); line-height: 1.35; }
+.dash-figures dd { margin: 4px 0 0; font-size: 22px; font-weight: 650; line-height: 1.2; }
+.dash-outcomes .split + .rowline { display: none; }
+.dash-versus { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+.stack + .dash-versus { margin-top: 12px; }
 
-/* returns over time: the two totals beside the two flagged shares */
-.dash-trend { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: center; margin-bottom: 4px; }
-.dash-trend .stats { margin: 0; border-radius: 8px; }
-
-/* a name in a meter row that opens the list it counts */
-.panel .pair a { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-.panel .pair a:hover { text-decoration-thickness: 2px; }
-.panel .pair .num { text-align: right; }
+/* the patterns past the first four, opened in place */
+.dash-rest { margin-top: 14px; }
+.dash-rest > summary { cursor: pointer; font-size: 12.5px; color: var(--accent); font-weight: 600; }
+.dash-rest[open] > summary { margin-bottom: 14px; }
 
 .dash-compare { margin-bottom: 8px; }
 .dash-more { margin: 12px 0 0; }
 
-@media (max-width: 1000px) {
-  .dash-trend { grid-template-columns: 1fr; }
+/* everything that is not needed at a glance: closed until asked for */
+.dash-extra { margin-bottom: 16px; }
+.dash-extra > summary { cursor: pointer; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.dash-extra > summary:hover { border-color: var(--control); }
+.dash-extra[open] > summary { margin-bottom: 16px; }
+.dash-chart-title { margin-top: 0; }
+
+@media (max-width: 1100px) {
+  .tiles.dash-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dash-row.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-row.three > .panel:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  .dash-row.two, .dash-row.three { grid-template-columns: minmax(0, 1fr); }
+  .dash-row.three > .panel:last-child { grid-column: auto; }
+}
+@media (max-width: 640px) {
+  .tiles.dash-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .dash-tiles .tile { padding: 12px; }
+  .dash-row { gap: 12px; }
+  .dash-row.fit { grid-template-columns: minmax(0, 1fr); }
+  .dash-figures { gap: 8px; }
+  .dash-figures dd { font-size: 20px; }
 }

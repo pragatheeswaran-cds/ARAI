@@ -2,7 +2,7 @@
 //   queue  (default) the review queue, with every filter, bulk actions and the CSV export
 //   mine   the cases the signed-in person has open
 //   all    every customer of the dataset, found by id, email or phone
-//   groups linked-account groups, the graph of one group and its members
+//   groups linked-account groups: the list, then the chosen group's graph beside its figures and links, then its members
 // Every row and every graph node opens the case page. Nothing here changes a score, a rank or a selection.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -340,7 +340,7 @@ function CaseList({ runId, mode, onChanged }: { runId: string; mode: "queue" | "
   return (
     <>
       {queue && counts && inQueue > 0 && (
-        <div className="tiles" role="group" aria-label="Review queue by progress">
+        <div className="tiles cases-tiles four" role="group" aria-label="Review queue by progress">
           {PROGRESS.map((step) => {
             const count = counts.states[step.state] ?? 0;
             return (
@@ -593,28 +593,16 @@ function CaseList({ runId, mode, onChanged }: { runId: string; mode: "queue" | "
 }
 
 // ---------------------------------------------------------------- my cases
+/** The total is the tab's count, so the tiles say only how the cases split: in review, escalated. */
 function MyCases({ runId, mine }: { runId: string; mine: Loaded<Customer[]> }) {
   const { fallback, run } = useWorkspace();
   const [params] = useSearchParams();
   const items = mine.data ?? [];
   const count = (state: WorkflowState) => items.filter((c) => c.workflow.state === state).length;
-  // the first tile's bar: how much of this dataset's review queue the signed-in person holds
-  const queueSize = run && run.run_id === runId ? run.selected_count : null;
-  const inQueue = items.filter((c) => c.selected_for_review).length;
   return (
     <>
       {items.length > 0 && (
-        <div className="tiles" role="group" aria-label="My active cases">
-          <Tile name="My active cases" value={number(items.length)} help="Cases you opened that are not decided yet: in review or escalated.">
-            {queueSize ? (
-              <>
-                <Meter value={inQueue / queueSize} tone="ink" />
-                <span className="tile-note">
-                  {number(inQueue)} of the {plural(queueSize, "case")} in the review queue
-                </span>
-              </>
-            ) : null}
-          </Tile>
+        <div className="tiles cases-tiles two" role="group" aria-label="My active cases">
           <Tile name={STATE_LABEL.in_review} value={number(count("in_review"))} help="Yours to clear or escalate.">
             <Meter value={count("in_review") / items.length} tone="accent" />
             <span className="tile-note">{percent(count("in_review") / items.length, 0)} of my active cases</span>
@@ -727,16 +715,16 @@ function Groups({ runId, groups }: { runId: string; groups: Loaded<GroupsData> }
         No account in this dataset shares identifiers with another one.
       </LoadState>
       {chosen && (
-        <div className="grid groups-grid">
+        <div className="groups">
           <Panel title={`Groups (${number(items.length)})`} help={GROUP_RULE}>
-            <div className="tablewrap small-table">
-              <table>
+            <div className="tablewrap groups-list">
+              <table className="dense">
                 <thead>
                   <tr>
                     <th scope="col">Group</th>
                     <th scope="col">Kind</th>
-                    <th scope="col">Accounts</th>
-                    <th scope="col">Accounts in the review queue</th>
+                    <th scope="col" className="amount">Accounts</th>
+                    <th scope="col">In the review queue</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -750,9 +738,9 @@ function Groups({ runId, groups }: { runId: string; groups: Loaded<GroupsData> }
                       <td>
                         <Badge text={KIND_LABEL[g.kind]} tone={g.kind === "ring" ? "amber" : "gray"} />
                       </td>
-                      <td className="num">{number(g.size)}</td>
+                      <td className="num amount">{number(g.size)}</td>
                       <td className="num nowrap">
-                        <Meter inline width={48} value={g.size ? g.selected_count / g.size : null} tone="flag" />
+                        <Meter inline width={72} value={g.size ? g.selected_count / g.size : null} tone="flag" />
                         {number(g.selected_count)}
                       </td>
                     </tr>
@@ -761,173 +749,181 @@ function Groups({ runId, groups }: { runId: string; groups: Loaded<GroupsData> }
               </table>
             </div>
           </Panel>
-          <Panel title={`Group ${chosen.id}`} aside={<Badge text={KIND_LABEL[chosen.kind]} tone={chosen.kind === "ring" ? "amber" : "gray"} />}>
-            <p className="small group-why">
-              <strong>Why "{KIND_LABEL[chosen.kind]}":</strong> {groupFacts(chosen).join(" · ")}
-              <Info text={GROUP_RULE} />
-            </p>
-            <GroupGraph group={chosen} runId={runId} origin={origin} />
-            <p className="legend">
-              <span>
-                <i className="dot on" /> in the review queue
-              </span>
-              <span>
-                <i className="dot" /> not in the review queue
-              </span>
-              <span>
-                <i className="edge-key matched" /> claims matched
-              </span>
-              <span>
-                <i className="edge-key" /> shares identifiers
-              </span>
-            </p>
-            <h3>Links between the accounts</h3>
-            <div className="tablewrap">
-              <table className="links-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Account</th>
-                    <th scope="col">Account</th>
-                    <th scope="col">They share</th>
-                    <th scope="col">
-                      Matched claims
-                      <Info text="Claim lines of one account that the other matched on the same style within 7 days." />
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {chosen.edges.map((edge) => (
-                    <tr key={edge.a + edge.b}>
-                      <td className="mono nowrap">{edge.a}</td>
-                      <td className="mono nowrap">{edge.b}</td>
-                      <td>{edge.types.map((type) => IDENTIFIER[type] ?? label(type)).join(", ")}</td>
-                      <td className="num">{edge.coordinated_claim_matches ? number(edge.coordinated_claim_matches) : <span className="muted">none</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="stack group-figures">
-              <MeterRow name="Accounts in the review queue" value={`${number(chosen.selected_count)} of ${number(chosen.size)}`} share={chosen.size ? chosen.selected_count / chosen.size : null} tone="flag" />
-              <div>
-                <MeterRow
-                  name="Units returned of units bought"
-                  value={`${number(chosen.requested_units)} of ${number(chosen.purchased_units)} (${percent(groupRate, 0)})`}
-                  share={groupRate}
-                  mark={allRate}
-                  markLabel={allRate !== null && allRate !== undefined ? `all customers of this dataset: ${percent(allRate, 0)}` : undefined}
-                  tone="accent"
-                  help="Across every member, on mature sale lines."
-                />
-                {allRate !== null && allRate !== undefined && <span className="small" aria-hidden="true">Line on the bar: all customers of this dataset, {percent(allRate, 0)}</span>}
-              </div>
-              <div className="pair">
-                <strong>
-                  Matched claims between members
-                  <Info text="Claim lines of one account that another member matched on the same style within 7 days." />
-                </strong>
-                <span className="num">{number(chosen.coordinated_claim_matches)}</span>
-              </div>
-              {refunds.length > 0 && (
+          <div className="grid even">
+            <Panel title={`Group ${chosen.id}`} aside={<Badge text={KIND_LABEL[chosen.kind]} tone={chosen.kind === "ring" ? "amber" : "gray"} />}>
+              <p className="small group-why">
+                <strong>Why "{KIND_LABEL[chosen.kind]}":</strong> {groupFacts(chosen).join(" · ")}
+                <Info text={GROUP_RULE} />
+              </p>
+              <GroupGraph group={chosen} runId={runId} origin={origin} />
+              <p className="legend">
+                <span>
+                  <i className="dot on" /> in the review queue
+                </span>
+                <span>
+                  <i className="dot" /> not in the review queue
+                </span>
+                <span>
+                  <i className="edge-key matched" /> claims matched
+                </span>
+                <span>
+                  <i className="edge-key" /> shares identifiers
+                </span>
+              </p>
+            </Panel>
+            <Panel title="Group figures">
+              <div className="stack group-figures">
+                <MeterRow name="Accounts in the review queue" value={`${number(chosen.selected_count)} of ${number(chosen.size)}`} share={chosen.size ? chosen.selected_count / chosen.size : null} tone="flag" />
+                <div>
+                  <MeterRow
+                    name="Units returned of units bought"
+                    value={`${number(chosen.requested_units)} of ${number(chosen.purchased_units)} (${percent(groupRate, 0)})`}
+                    share={groupRate}
+                    mark={allRate}
+                    markLabel={allRate !== null && allRate !== undefined ? `all customers of this dataset: ${percent(allRate, 0)}` : undefined}
+                    tone="accent"
+                    help="Across every member, on mature sale lines."
+                  />
+                  {allRate !== null && allRate !== undefined && <span className="small" aria-hidden="true">Line on the bar: all customers of this dataset, {percent(allRate, 0)}</span>}
+                </div>
                 <div className="pair">
                   <strong>
-                    Refunded to the group in this dataset
-                    <Info text="The sum of the refunds paid on each member's refunded return lines. Observed money, not a loss." />
+                    Matched claims between members
+                    <Info text="Claim lines of one account that another member matched on the same style within 7 days." />
                   </strong>
-                  <span className="num">
-                    {rupees(refunds.reduce((sum, value) => sum + value, 0))}
-                    {refunds.length < chosen.members.length && <span className="muted"> ({number(refunds.length)} of {plural(chosen.members.length, "account")})</span>}
-                  </span>
+                  <span className="num">{number(chosen.coordinated_claim_matches)}</span>
                 </div>
-              )}
-            </div>
-          </Panel>
-          <div className="wide">
-            <Panel
-              title="Members"
-              aside={
-                <Link className="button" to={`/runs/${runId}/customers?show=all&community_id=${encodeURIComponent(chosen.id)}`}>
-                  Open the members as a case list
-                </Link>
-              }
-            >
-              <div className="tablewrap">
-                <table>
+                {refunds.length > 0 && (
+                  <div className="pair">
+                    <strong>
+                      Refunded to the group in this dataset
+                      <Info text="The sum of the refunds paid on each member's refunded return lines. Observed money, not a loss." />
+                    </strong>
+                    <span className="num">
+                      {rupees(refunds.reduce((sum, value) => sum + value, 0))}
+                      {refunds.length < chosen.members.length && <span className="muted"> ({number(refunds.length)} of {plural(chosen.members.length, "account")})</span>}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <h3>Links between the accounts</h3>
+              <div className="tablewrap links-wrap">
+                <table className="dense links-table">
                   <thead>
                     <tr>
                       <th scope="col">Account</th>
-                      <th scope="col">Rank</th>
-                      <th scope="col">Score</th>
-                      <th scope="col">In the review queue</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Patterns</th>
-                      <th scope="col">Units returned of bought</th>
-                      <th scope="col">Refunded (INR)</th>
+                      <th scope="col">Account</th>
+                      <th scope="col">They share</th>
+                      <th scope="col" className="amount">
+                        Matched claims
+                        <Info text="Claim lines of one account that the other matched on the same style within 7 days." />
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {chosen.members.map((m) => {
-                      const rate = rateOf(m.mature_requested_units, m.mature_purchased_units);
-                      const served = caseOf.get(m.customer_id);
-                      const holder = served ? holderNote(served) : null;
-                      const pending = <span className="muted">{cases.loading ? "..." : "n/a"}</span>;
-                      return (
-                        <tr key={m.customer_id}>
-                          <td>
-                            <Link className="link mono" to={`/runs/${runId}/customers/${m.customer_id}${origin}`}>
-                              {m.customer_id}
-                            </Link>
-                          </td>
-                          <td className="num">{m.rank ? number(m.rank) : <span className="muted">n/a</span>}</td>
-                          <td className="num nowrap">
-                            {m.risk_score === null ? (
-                              <span className="muted">n/a</span>
-                            ) : (
-                              <>
-                                <Meter inline width={56} value={m.risk_score / 100} tone={m.selected_for_review ? "flag" : "ink"} />
-                                {m.risk_score.toFixed(1)}
-                              </>
-                            )}
-                          </td>
-                          <td>{m.selected_for_review ? <Badge text="yes" tone="amber" /> : <span className="muted">no</span>}</td>
-                          <td className="nowrap">
-                            {served ? (
-                              <>
-                                <Badge text={STATE_LABEL[served.workflow.state]} className={`state-${served.workflow.state}`} tone="gray" />
-                                {holder && <small>{holder}</small>}
-                              </>
-                            ) : (
-                              pending
-                            )}
-                          </td>
-                          <td className="patterns">
-                            {m.evidence_tags.length ? (
-                              <Tip text={m.evidence_tags.map(tagLabel)}>
-                                {m.evidence_tags.map((tag) => (
-                                  <span key={tag} className="chip">
-                                    {shortTag(tag)}
-                                  </span>
-                                ))}
-                              </Tip>
-                            ) : (
-                              <span className="muted">none listed</span>
-                            )}
-                          </td>
-                          <td className="num nowrap">
-                            <Meter inline width={84} value={rate} tone="accent" />
-                            {m.mature_requested_units} of {m.mature_purchased_units}
-                            {rate !== null && <span className="muted"> ({percent(rate, 0)})</span>}
-                          </td>
-                          <td className="num">{served ? served.refunded_inr === null || served.refunded_inr === undefined ? <span className="muted">n/a</span> : number(served.refunded_inr) : pending}</td>
-                        </tr>
-                      );
-                    })}
+                    {chosen.edges.map((edge) => (
+                      <tr key={edge.a + edge.b}>
+                        <td className="mono">{edge.a}</td>
+                        <td className="mono">{edge.b}</td>
+                        <td className="shared">{edge.types.map((type) => IDENTIFIER[type] ?? label(type)).join(", ")}</td>
+                        <td className="num amount">{edge.coordinated_claim_matches ? number(edge.coordinated_claim_matches) : <span className="muted">none</span>}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
-              {cases.error && <ErrorBox error={cases.error} retry={cases.reload} />}
             </Panel>
           </div>
+          <Panel
+            title="Members"
+            aside={
+              <Link className="button" to={`/runs/${runId}/customers?show=all&community_id=${encodeURIComponent(chosen.id)}`}>
+                Open the members as a case list
+              </Link>
+            }
+          >
+            <div className="tablewrap">
+              <table className="dense members-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Account</th>
+                    <th scope="col">Score</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Patterns</th>
+                    <th scope="col">Return rate</th>
+                    <th scope="col" className="amount">Refunded (INR)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {chosen.members.map((m) => {
+                    const rate = rateOf(m.mature_requested_units, m.mature_purchased_units);
+                    const served = caseOf.get(m.customer_id);
+                    const holder = served ? holderNote(served) : null;
+                    const pending = <span className="muted">{cases.loading ? "..." : "n/a"}</span>;
+                    return (
+                      <tr key={m.customer_id}>
+                        <td>
+                          <Link className="link mono" to={`/runs/${runId}/customers/${m.customer_id}${origin}`}>
+                            {m.customer_id}
+                          </Link>
+                          <small>{m.selected_for_review ? "in the review queue" : "not in the review queue"}</small>
+                        </td>
+                        <td className="num">
+                          {m.risk_score === null ? (
+                            <span className="muted">n/a</span>
+                          ) : (
+                            <>
+                              <Meter inline width={48} value={m.risk_score / 100} tone={m.selected_for_review ? "flag" : "ink"} />
+                              {m.risk_score.toFixed(1)}
+                            </>
+                          )}
+                          <small>{m.rank ? `rank ${number(m.rank)}` : "not ranked"}</small>
+                        </td>
+                        <td>
+                          {served ? (
+                            <>
+                              <Badge text={STATE_LABEL[served.workflow.state]} className={`state-${served.workflow.state}`} tone="gray" />
+                              {holder && <small>{holder}</small>}
+                            </>
+                          ) : (
+                            pending
+                          )}
+                        </td>
+                        <td className="patterns">
+                          {m.evidence_tags.length ? (
+                            <Tip text={m.evidence_tags.map(tagLabel)}>
+                              {m.evidence_tags.map((tag) => (
+                                <span key={tag} className="chip">
+                                  {shortTag(tag)}
+                                </span>
+                              ))}
+                            </Tip>
+                          ) : (
+                            <span className="muted">none listed</span>
+                          )}
+                        </td>
+                        <td className="num">
+                          {rate === null ? (
+                            <span className="muted">n/a</span>
+                          ) : (
+                            <>
+                              <Meter inline width={48} value={rate} tone="accent" />
+                              {percent(rate, 0)}
+                            </>
+                          )}
+                          <small>
+                            {number(m.mature_requested_units)} of {plural(m.mature_purchased_units, "unit")}
+                          </small>
+                        </td>
+                        <td className="num amount">{served ? served.refunded_inr === null || served.refunded_inr === undefined ? <span className="muted">n/a</span> : number(served.refunded_inr) : pending}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {cases.error && <ErrorBox error={cases.error} retry={cases.reload} />}
+          </Panel>
         </div>
       )}
     </>

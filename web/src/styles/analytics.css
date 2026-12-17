@@ -16,7 +16,12 @@
 .analytics .an-metrics { gap: 12px; margin-bottom: 4px; }
 .analytics .an-metrics > .signal { padding: 0 0 10px; }
 .analytics .an-truth { margin: 12px 0; }
-.analytics .grid > .panel > h3 { margin-top: 20px; }
+.analytics .fold-body > h3 { margin-top: 20px; }
+.analytics .fold-body > .an-metrics + .an-metrics { margin-top: 12px; }
+.analytics .fold-body > :last-child { margin-bottom: 0; }
+.analytics .chart { margin-bottom: 12px; }
+/* a share with its bar reads from the left; a plain pair of numbers lines up at the right */
+.analytics td.num { white-space: nowrap; }
 
 @media (max-width: 640px) {
   .analytics .pair { flex-wrap: wrap; }

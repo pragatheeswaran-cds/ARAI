@@ -27,6 +27,7 @@
   --side-muted: #aab3c2;
   --green: #17694d;
   --chart-surface: #fbfcfd;
+  --gap: 16px; /* the one distance between cards: tiles, panels in a row, a panel and the next */
   --mono: ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
 }
 * { box-sizing: border-box; }
@@ -94,12 +95,14 @@ a.skip:focus { top: 8px; }
 .footnote { font-size: 11px; color: var(--side-muted); padding: 10px 10px 0; }
 .icon { flex: none; vertical-align: middle; }
 .workspace { min-width: 0; display: flex; flex-direction: column; }
-/* two rows: the switcher and, at the right, the run context and the bell; under them the run strip across the bar */
-.workbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 20px; padding: 10px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+/* one row: the switcher, the run strip (cases in queue, when it was scored), and at the right the model-detail switch and
+   the bell. With model detail on, the strip carries the rest of the run's context and takes a row of its own (.detail). */
+.workbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 20px; padding: 10px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .workbar-left { display: contents; }
 .workbar-left > :first-child { grid-area: 1 / 1; justify-self: start; }
-.workbar-right { grid-area: 1 / 2; display: flex; align-items: center; justify-content: flex-end; gap: 10px 18px; flex-wrap: nowrap; }
-.workbar .runstrip { grid-area: 2 / 1 / 3 / -1; }
+.workbar-right { grid-area: 1 / 3; display: flex; align-items: center; justify-content: flex-end; gap: 10px 18px; flex-wrap: nowrap; }
+.workbar .runstrip { grid-area: 1 / 2; }
+.workbar.detail .runstrip { grid-area: 2 / 1 / 3 / -1; }
 .detail-wrap { display: inline-flex; align-items: center; white-space: nowrap; }
 .runstrip { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--ink-2); }
 .runstrip strong { color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -127,17 +130,21 @@ nav.crumbs a { color: var(--ink-2); display: inline-flex; align-items: center; m
 .actions { margin: 0 0 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 /* surfaces */
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: var(--gap); min-width: 0; }
+.panel > :last-child, .panel > .stack:last-child > :last-child { margin-bottom: 0; }
 .panel-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
 .panel-head .period { display: inline-flex; align-items: center; gap: 8px; }
-.grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; }
+/* panels side by side. A panel is as tall as its content: a short one is not stretched beside a tall one (.grid.stretch
+   asks for equal heights). One gap everywhere. */
+.grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: var(--gap); align-items: start; }
+.grid.stretch { align-items: stretch; }
 .grid.even { grid-template-columns: 1fr 1fr; }
 .grid.auto { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .grid > * { min-width: 0; }
 .grid > .panel { margin-bottom: 0; }
-.grid { margin-bottom: 16px; }
+.grid { margin-bottom: var(--gap); }
 .grid > .wide { grid-column: 1 / -1; }
-.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .rowline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pair { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; margin-bottom: 6px; }
@@ -166,12 +173,27 @@ ul.facts { margin: 0 0 12px; padding-left: 20px; line-height: 1.8; }
 .kpi-value .badge { vertical-align: middle; font-weight: 400; }
 .stat small, .kpi small { display: block; color: var(--muted); line-height: 1.45; }
 .panel .stats, .panel .stats.two { background: var(--soft); border: 0; margin: 10px 0 16px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.tile { display: flex; flex-direction: column; gap: 6px; align-items: stretch; justify-content: flex-start; text-align: left; min-height: 0; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; min-width: 0; }
+/* a row of tiles: equal columns and equal heights. .n3 / .n4 / .n5 fix the number of columns; without one, as many
+   columns of at least 170px as fit. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); padding: 0; list-style: none; }
+.tiles.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tiles.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tiles.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tile { display: flex; flex-direction: column; gap: 6px; align-items: stretch; justify-content: flex-start; text-align: left; min-height: 0; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; min-width: 0; font-weight: 400; line-height: 1.5; }
+/* the Tile component (.tile-card: name, value, foot) shares its three rows with the tiles beside it, so a name that
+   wraps in one tile does not push its value off the line of the others */
+@supports (grid-template-rows: subgrid) {
+  .tiles > .tile-card { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 6px; align-content: start; }
+  .tiles > .tile-card > .tile-value { align-self: end; }
+}
+.tile-foot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tile-foot:empty { display: none; }
 a.tile:hover, button.tile:hover, .tile[aria-pressed="true"], .tile[aria-current="true"] { border-color: var(--accent); background: var(--surface); }
 .tile-name { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; }
 .tile-value { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.tile-note { font-size: 12px; color: var(--muted); }
+.tile-value { line-height: 1.25; }
+/* one note, two lines at most */
+.tile-note { font-size: 12px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .pill { display: inline-block; padding: 3px 12px; border-radius: 6px; font-size: 18px; background: var(--soft); color: var(--ink-2); }
 .pill.amber { background: var(--flag-soft); color: var(--flag-ink); }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--soft); border-radius: 8px; margin: 16px 0 8px; text-align: center; }
@@ -212,6 +234,18 @@ a.tile:hover, button.tile:hover, .tile[aria-pressed="true"], .tile[aria-current=
     linear-gradient(to left, rgba(12, 18, 30, 0.22), rgba(12, 18, 30, 0)) right / 14px 100% no-repeat scroll;
 }
 .small-table { max-height: 360px; }
+/* numbers line up at the right of their column, under a heading that does the same */
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
+/* a closed section of a page: its title is the button; open, it shows what a panel would (.fold > summary, then the content) */
+details.fold { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin-bottom: var(--gap); min-width: 0; }
+details.fold > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; cursor: pointer; font-size: 15px; font-weight: 650; list-style: none; border-radius: 10px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--ink-2); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin: 0 4px 0 2px; }
+details.fold[open] > summary::before { transform: rotate(45deg); margin-top: -3px; }
+details.fold > summary:hover { background: var(--hover); }
+details.fold > summary .fold-note { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); text-align: right; }
+details.fold > .fold-body { padding: 4px 16px 16px; min-width: 0; }
+.grid > details.fold { margin-bottom: 0; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; text-align: left; }
 thead th { font-size: 11.5px; font-weight: 600; color: var(--ink-2); background: var(--soft); padding: 9px 10px; white-space: nowrap; position: sticky; top: 0; border-bottom: 1px solid var(--line); }
 /* break-word, not anywhere: a long token may still break, but a column is never squeezed below its longest word (the table scrolls in .tablewrap instead) */
@@ -445,6 +479,7 @@ button.info:hover, button.info:focus-visible { background: var(--accent-soft); b
   .shell { grid-template-columns: 190px minmax(0, 1fr); }
   .stats, .stats.five { grid-template-columns: repeat(2, 1fr); }
   .grid, .grid.even, .three { grid-template-columns: 1fr; }
+  .tiles.n4, .tiles.n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   .checklist { columns: 1; }
   main { padding: 16px; }
@@ -467,9 +502,13 @@ button.info:hover, button.info:focus-visible { background: var(--accent-soft); b
   .side-user { margin-top: 8px; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .side-user .row { flex-wrap: nowrap; }
   .side-brand { padding-bottom: 8px; }
-  /* the page title sooner: the source and the count of customers stay, the rest of the strip is on wider screens */
-  .workbar .runstrip > span:nth-child(n + 3) { display: none; }
-  .workbar-right { flex-wrap: wrap; }
+  /* the page title sooner: the strip goes under the switcher, and the model-detail extras stay on wider screens */
+  .workbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .workbar-right { grid-area: 1 / 2; flex-wrap: wrap; }
+  .workbar .runstrip, .workbar.detail .runstrip { grid-area: 2 / 1 / 3 / -1; }
+  .workbar .runstrip > .more { display: none; }
+  .tiles.n3 { grid-template-columns: 1fr; }
+  details.fold > summary .fold-note { display: none; }
   .footnote { display: none; }
   /* on a phone the panel is pinned to the screen, not to the bell */
   .bell-panel { position: fixed; left: 16px; right: 16px; top: auto; width: auto; max-width: none; margin-top: 6px; }

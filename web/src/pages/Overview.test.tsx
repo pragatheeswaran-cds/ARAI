@@ -108,7 +108,7 @@ const insights = (outcomes: RunInsights["counts"]["outcomes"], days = daily): Ru
   run_id: "RUN1", cutoff: run.cutoff, available: true, daily: days,
   channels: [{ channel: "store", return_lines: 50, flagged_return_lines: 5, refunded_inr: 50000, flagged_refunded_inr: 5000 }, { channel: "courier", return_lines: 50, flagged_return_lines: 15, refunded_inr: 50000, flagged_refunded_inr: 15000 }],
   categories: [{ category: "dresses", purchased_units: 400, requested_units: 160, return_rate: 0.4 }, { category: "denim", purchased_units: 800, requested_units: 140, return_rate: 0.175 }],
-  counts: { outcomes, tiers: { CRITICAL: 4, HIGH: 16, MEDIUM: 30, LOW: 350 }, states: { new: 11, in_review: 4, escalated: 2, closed: 3 }, in_ring: 4, wardrobing_elevated: 2, tags: { repeat_claims: 9, late_returns: 5 } },
+  counts: { outcomes, tiers: { CRITICAL: 4, HIGH: 16, MEDIUM: 30, LOW: 350 }, states: { new: 11, in_review: 4, escalated: 2, closed: 3 }, in_ring: 4, wardrobing_elevated: 2, tags: { repeat_claims: 9, late_returns: 5, above_expected: 1 } },
 });
 const FUNNEL = /^Refunds paid, by where the customer's review stands/;
 const show = async (outcomes: RunInsights["counts"]["outcomes"], closed: ClosedCase[], earlier?: RunInsights) => {
@@ -128,37 +128,37 @@ describe("Dashboard", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     workspace.run = run;
+    localStorage.clear();
+  });
+
+  it("heads the page with exactly five tiles, the period said once above them", async () => {
+    await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three);
+    expect(screen.getByText("Whole dataset: 01 Jan 2025 to 02 Aug 2026")).toBeInTheDocument();
+    const headline = screen.getByRole("region", { name: "Headline figures over the whole dataset" });
+    const tiles = [...headline.querySelectorAll(".tile")];
+    expect(tiles.map((tile) => tile.querySelector(".tile-name")?.firstChild?.textContent)).toEqual(["Return rate", "Refunded", "In the review queue", "Not started", "Refunded to customers in the queue"]);
+    expect(tiles.map((tile) => tile.querySelector(".tile-value")?.textContent)).toEqual(["25.0%", "INR 1,00,000", "20", "11", "INR 20,000"]);
+    expect(tiles.map((tile) => tile.querySelector(".tile-note")?.textContent)).toEqual(["300 of 1,200 units", "all customers", "5.0% of ranked customers", "no reviewer has opened them", "all refunds paid to them"]);
+    expect(headline).not.toHaveTextContent(/whole dataset|previous dataset/); // the period is in the caption; nothing to compare with
+    expect(document.querySelectorAll(".tile")).toHaveLength(5);
   });
 
   it("links each queue figure to the cases it counts, and calls a new case not started", async () => {
     await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three);
-    const tiles = within(screen.getByRole("navigation", { name: /Headline figures/ }));
+    const tiles = within(screen.getByRole("region", { name: "Headline figures over the whole dataset" }));
     const href = (name: RegExp) => tiles.getByRole("link", { name }).getAttribute("href");
     expect(href(/In the review queue/)).toBe("/runs/RUN1/customers");
     expect(href(/Not started/)).toBe("/runs/RUN1/customers?show=review&state=new");
-    expect(href(/In review/)).toBe("/runs/RUN1/customers?show=review&state=in_review");
-    expect(href(/Escalated/)).toBe("/runs/RUN1/customers?show=review&state=escalated");
-    expect(tiles.getByRole("link", { name: /Not started/ })).toHaveTextContent("11");
-    expect(tiles.getByRole("link", { name: /Refunds paid to customers in the queue, whole dataset/ })).toHaveTextContent("INR 20,000");
-    expect(screen.getByRole("link", { name: "My active cases" })).toBeInTheDocument();
-  });
-
-  it("heads the page with how much is returned and refunded, over a stated period", async () => {
-    await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three);
-    expect(screen.getByText("Whole dataset: 01 Jan 2025 to 02 Aug 2026")).toBeInTheDocument();
-    const headline = screen.getByRole("region", { name: "Returns and refunds over the whole dataset" });
-    expect(headline).toHaveTextContent(/Return rate, whole dataseti?25\.0%300 of 1,200 units/);
-    expect(headline).toHaveTextContent(/Return lines, whole dataseti?100/);
-    expect(headline).toHaveTextContent(/Refunded, whole dataseti?INR 1,00,000/);
-    expect(headline).toHaveTextContent(/Refunds as a share of order value, whole dataseti?55\.6%INR 1,00,000 of INR 1,80,000 ordered/);
-    expect(headline).not.toHaveTextContent("previous dataset"); // nothing to compare with
-    const categories = within(panel("Return rate by category, whole dataset"));
-    expect(categories.getByText("40.0% · 160 of 400 units")).toBeInTheDocument();
+    expect(href(/Refunded to customers in the queue/)).toBe("/runs/RUN1/customers");
+    const progress = within(panel("Case progress"));
+    expect(["Not started", "In review", "Escalated", "Closed"].map((name) => progress.getByRole("link", { name }).getAttribute("href"))).toEqual(
+      ["new", "in_review", "escalated", "closed"].map((state) => `/runs/RUN1/customers?show=review&state=${state}`),
+    );
+    expect(panel("Case progress")).toHaveTextContent(/Not started11 · 55%.*In review4 · 20%.*Escalated2 · 10%.*Closed3 · 15%/);
   });
 
   it("draws the refunds by review stage in customers, with the caveat on the panel", async () => {
     await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three);
-    expect(screen.getByRole("heading", { name: FUNNEL })).toHaveTextContent("(01 Jan 2025 to 02 Aug 2026)");
     const stages = within(panel(FUNNEL));
     expect(stages.getByText("All refunds paid to these customers, not the amount in question.")).toBeInTheDocument();
     expect(stages.getByText("430 customers · INR 1,00,000")).toBeInTheDocument();
@@ -169,32 +169,76 @@ describe("Dashboard", () => {
     expect(panel(FUNNEL).querySelector(".meter-fill.ok, .meter-fill.flag, .meter-fill.accent")).toBeNull();
   });
 
-  it("prints no percentage for three decided cases, and says how many escalated await an outcome", async () => {
+  it("gives the outcomes as three figures, a bar and one sentence, with no percentage for three decided cases", async () => {
     await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, []);
     const outcomes = within(panel("Review outcomes so far"));
-    expect(outcomes.getByText("Cleared or not confirmed, share of decided")).toBeInTheDocument();
+    const figures = [...panel("Review outcomes so far").querySelectorAll(".dash-figures > div")].map((figure) => figure.textContent);
+    expect(figures).toEqual(["Confirmed1", "Cleared or not confirmed2", "Undecided17"]);
     expect(outcomes.getByText("2 of 3 decided were cleared or not confirmed · 2 escalated await an outcome · too few for a rate (needs 30)")).toBeInTheDocument();
     expect(panel("Review outcomes so far")).not.toHaveTextContent("%");
-    expect(outcomes.getByText("2 escalated, awaiting an outcome")).toBeInTheDocument();
     expect(outcomes.getByRole("img", { name: "1 confirmed, 2 cleared or not confirmed, 17 undecided" })).toBeInTheDocument();
+    expect(panel("Review outcomes so far").querySelector(".stats, .stat")).toBeNull(); // no nested boxes
   });
 
-  it("says a return line comes from a customer in the queue, never that it is flagged", async () => {
+  it("gives the share from thirty decided cases on", async () => {
+    await show({ cleared: 10, confirmed: 15, not_confirmed: 5 }, []);
+    expect(panel("Review outcomes so far")).toHaveTextContent("50.0% · 15 of 30 decided were cleared or not confirmed · 2 escalated await an outcome");
+  });
+
+  it("shows three cards and the first cases, and keeps the first four patterns in view", async () => {
     await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three);
-    expect(screen.getByText("Share of return lines from customers in the queue")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Returns by customers in the queue, by channel, whole dataset" })).toBeInTheDocument();
-    expect(screen.getByText("Refunded, last 30 days")).toBeInTheDocument();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Refunds paid, by where the customer's review stands", "Review outcomes so far", "Risk level", "Case progress", "Patterns in the queue", "Start here", "Returns over time", "Returns by channel"]);
+    const patterns = panel("Patterns in the queue");
+    expect(patterns.querySelectorAll(":scope > .stack > div")).toHaveLength(4);
+    const rest = patterns.querySelector("details") as HTMLDetailsElement;
+    expect(rest.open).toBe(false);
+    expect(rest).toHaveTextContent(/^1 more pattern/);
+    expect(within(rest).getAllByRole("link")).toHaveLength(1); // the fifth pattern opens in place
+  });
+
+  it("keeps the trend and the channels under one closed disclosure", async () => {
+    await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three);
+    const more = screen.getByText("More: trend and channels").closest("details") as HTMLDetailsElement;
+    expect(more.open).toBe(false);
+    expect(within(more).getByRole("heading", { name: "Returns over time" })).toBeInTheDocument();
+    expect(within(more).getByRole("heading", { name: "Returns by channel" })).toBeInTheDocument();
+    expect(within(more).getByText("15 lines · 75%")).toBeInTheDocument();
+    expect(within(more).getByRole("heading", { name: "Refunds paid to customers in the queue, by day, last 30 days" })).toBeInTheDocument();
+    expect(panel("Returns over time").querySelector(".stat, .meter")).toBeNull(); // the chart and its period only
+    for (const heading of ["Start here", "Risk level", FUNNEL]) expect(more).not.toContainElement(screen.getByRole("heading", { name: heading }));
+  });
+
+  it("no longer shows the category rates, the dataset facts, the investigation paths or the dropped tiles", async () => {
+    await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three);
+    for (const gone of [/Return rate by category/, "This dataset", "Investigation paths", /^Since the previous dataset/, "Model and return-rate rule compared"]) expect(screen.queryByRole("heading", { name: gone })).toBeNull();
+    for (const gone of ["My active cases", "Dataset and run lifecycle"]) expect(screen.queryByRole("link", { name: gone })).toBeNull();
+    expect(document.body).not.toHaveTextContent(/Return lines, |share of order value|Customers ranked|dresses|Evaluation status/);
+  });
+
+  it("says a customer is in the queue, never that a line or money is flagged", async () => {
+    await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three);
     expect(document.body).not.toHaveTextContent(/Flagged|[Ff]alse.alarm|Still open|first look|lakh|\(s\)/);
   });
 
-  it("compares with the previous dataset when there is one", async () => {
+  it("compares with the previous dataset when there is one, inside the disclosure", async () => {
     workspace.run = { ...run, previous_snapshot: { dataset_id: "DS0", run_id: "RUN0", cutoff: earlierRun.cutoff, repeat: 12, new: 8, left: 48, confirmed_before: 1, cleared_before: 2 } } as Run;
     const earlier = insights({ cleared: 10, confirmed: 15, not_confirmed: 5 }, [day("2026-07-01", 50, 10, 80000, 9000)]);
     await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three, earlier);
-    const headline = screen.getByRole("region", { name: "Returns and refunds over the whole dataset" });
-    expect(headline).toHaveTextContent("+5.0 pp vs. previous dataset (02 Jul 2026)");
-    expect(headline).toHaveTextContent("100+100% vs. previous dataset (02 Jul 2026)");
-    expect(headline).toHaveTextContent("+25% vs. previous dataset (02 Jul 2026)");
-    expect(panel("Review outcomes so far")).toHaveTextContent("Previous dataset (02 Jul 2026): 50.0% · 15 of 30 decided were cleared or not confirmed · 2 escalated await an outcome");
+    const headline = screen.getByRole("region", { name: "Headline figures over the whole dataset" });
+    expect(headline).toHaveTextContent("INR 1,00,000+25% vs. previous dataset");
+    const more = screen.getByText("More: trend, channels and changes since the previous dataset").closest("details") as HTMLDetailsElement;
+    expect(more.open).toBe(false);
+    const since = within(more).getByRole("heading", { name: "Since the previous dataset (02 Jul 2026)" }).closest("section") as HTMLElement;
+    expect(since).toHaveTextContent("New to the queue8 · 40%");
+    expect(since).toHaveTextContent("Review outcomes then: 50.0% · 15 of 30 decided were cleared or not confirmed · 2 escalated await an outcome");
+    expect(panel("Review outcomes so far")).not.toHaveTextContent("Review outcomes then");
+  });
+
+  it("adds the comparison with the return-rate rule to the disclosure only with Model detail on", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation((key) => (/detail/i.test(key) ? "1" : null));
+    await show({ cleared: 1, confirmed: 1, not_confirmed: 1 }, three);
+    const compared = await screen.findByRole("heading", { name: "Model and return-rate rule compared" });
+    expect(screen.getByText("More: trend and channels").closest("details")).toContainElement(compared);
   });
 });

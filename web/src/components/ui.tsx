@@ -276,6 +276,29 @@ export function Panel({ title, children, aside, help }: { title?: string; childr
   );
 }
 
+/** A section of a page that is closed until asked for: secondary detail kept off the first view. The title is the
+ *  button (a native details/summary, so it works by keyboard and is announced as collapsed or expanded). `open` is how
+ *  it starts; the reader's own opening and closing is kept after that. `note` is a short line at the right of the title. */
+export function Fold({ title, children, help, note, open = false }: { title: string; children: ReactNode; help?: string; note?: ReactNode; open?: boolean }) {
+  const [isOpen, setIsOpen] = useState(open);
+  useEffect(() => setIsOpen(open), [open]);
+  return (
+    <details className="fold" open={isOpen}>
+      <summary
+        onClick={(event) => {
+          event.preventDefault(); // the state is kept here, so the content is only built once it is asked for
+          if (!(event.target as HTMLElement).closest("button")) setIsOpen((value) => !value); // the "i" is not the title
+        }}
+      >
+        <h2 style={{ margin: 0, font: "inherit" }}>{title}</h2>
+        {help && <Info text={help} />}
+        {note && <span className="fold-note">{note}</span>}
+      </summary>
+      {isOpen && <div className="fold-body">{children}</div>}
+    </details>
+  );
+}
+
 export function Callout({ children }: { children: ReactNode }) {
   return <div className="callout">{children}</div>;
 }
@@ -401,7 +424,8 @@ export function Split({ parts, format, label }: { parts: Part[]; format: (value:
 /** A headline figure in its own card. With `to` it is a link to where the figure is explained (a react-router path is
  *  given), with `onClick` a button; otherwise a plain card. A plain card shows `help` behind an "i". A link or a button
  *  cannot hold another button, so there `help` is read out with the tile: after `label` in its accessible name, or as
- *  hidden text after what the tile shows when no `label` is given. */
+ *  hidden text after what the tile shows when no `label` is given. In a `.tiles` row the tiles share three rows (name,
+ *  value, and a foot that holds `children` and the note), so values stand on one line across the row. */
 export function Tile({ name, value, note, help, children, onClick, pressed, label, to }: { name: string; value: ReactNode; note?: ReactNode; help?: string; children?: ReactNode; onClick?: () => void; pressed?: boolean; label?: string; to?: string }) {
   const acts = !!onClick || !!to;
   const spoken = label && help ? label + (/[.!?]$/.test(label) ? " " : ". ") + help : label;
@@ -412,24 +436,28 @@ export function Tile({ name, value, note, help, children, onClick, pressed, labe
         {help && !acts && <Info text={help} />}
       </span>
       <span className="tile-value">{value}</span>
-      {children}
-      {note && <span className="tile-note">{note}</span>}
+      {(children || note) && (
+        <span className="tile-foot">
+          {children}
+          {note && <span className="tile-note">{note}</span>}
+        </span>
+      )}
       {help && acts && !label && <span className="sr-only">{help}</span>}
     </>
   );
   if (to) {
     return (
-      <Link className="tile" to={to} aria-label={spoken}>
+      <Link className="tile tile-card" to={to} aria-label={spoken}>
         {body}
       </Link>
     );
   }
   return onClick ? (
-    <button type="button" className="tile" onClick={onClick} aria-pressed={pressed} aria-label={spoken}>
+    <button type="button" className="tile tile-card" onClick={onClick} aria-pressed={pressed} aria-label={spoken}>
       {body}
     </button>
   ) : (
-    <div className="tile">{body}</div>
+    <div className="tile tile-card">{body}</div>
   );
 }
 

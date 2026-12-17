@@ -50,7 +50,7 @@
 .registered { border: 1px solid #9fcdb8; background: var(--ok-soft); border-radius: 10px; padding: 12px 16px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .registered p { margin: 0; }
 /* the colour only: the shared scroll cue of .tablewrap is its background image and stays */
-.refusal .tablewrap { margin-top: 10px; background-color: var(--surface); border: 1px solid #e6c79f; border-radius: 8px; max-height: 320px; }
+.refusal .tablewrap { margin-top: 10px; background-color: var(--surface); border: 1px solid #e6c79f; border-radius: 8px; }
 .refusal td small .mono { color: var(--muted); margin-left: 4px; }
 .refusal table { font-size: 12.5px; }
 .refusal thead th { background: var(--surface); }
@@ -66,13 +66,20 @@
 .datasets-page form.confirm .actions { margin: 0; }
 .datasets-page td.row-actions, .datasets-page td.row-actions button, .datasets-page td.row-actions .button { white-space: nowrap; }
 .run-result .meter.inline { width: 90px; }
+/* the stages of a run that is going on or stopped: four equal boxes on one row, inside the Status column */
+table[aria-label="Runs"] td:nth-child(2) { min-width: 330px; }
+table[aria-label="Runs"] .stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 8px 0 0; }
+table[aria-label="Runs"] .step { padding: 5px 3px; font-size: 10.5px; line-height: 1.35; min-width: 0; white-space: normal; border-radius: 6px; }
+table[aria-label="Runs"] .step strong { margin-bottom: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table[aria-label="Registered datasets"] td { vertical-align: middle; }
+.datasets-page td.row-actions button, .datasets-page td.row-actions .button { margin: 0 6px 0 0; }
 
 /* narrow screens: names and ids keep whole words and the table scrolls sideways, instead of breaking a letter or two per line */
 .refusal td:first-child, .refusal td:nth-child(3) { white-space: nowrap; }
 .refusal td:nth-child(2) { min-width: 280px; overflow-wrap: normal; }
 table[aria-label="Runs"] td, table[aria-label="Registered datasets"] td { overflow-wrap: normal; }
 table[aria-label="Runs"] td:first-child { min-width: 150px; }
-table[aria-label="Runs"] td:nth-child(4) { min-width: 220px; }
+table[aria-label="Runs"] td:nth-child(4) { min-width: 200px; }
 table[aria-label="Runs"] td:first-child strong { white-space: nowrap; }
 /* phone: the longest file name (return_order_line.csv) stays on one line beside its state and its button */
 @media (max-width: 640px) {

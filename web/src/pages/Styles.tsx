@@ -4,7 +4,7 @@ import { allPages, api, stylesExportUrl, type Returner, type Style, type StyleDe
 import { useSession, useWorkspace } from "../App";
 import { BLUE, LineChart, REFERENCE } from "../components/charts";
 import { TierBadge } from "../components/CustomerTable";
-import { Badge, Info, LoadState, Meter, MeterRow, PageTitle, Panel, Row, Split, Tile, label, number, percent, plural, rupees, useLoad, useTypedParam } from "../components/ui";
+import { Badge, Fold, Info, LoadState, Meter, MeterRow, PageTitle, Panel, Row, Split, Tile, label, number, percent, plural, rupees, useLoad, useTypedParam } from "../components/ui";
 import { VERDICT, headlinePair, lowVolume } from "../derive";
 import "../styles/products.css";
 
@@ -70,8 +70,8 @@ export function Verdict({ state }: { state: State }) {
   return <Badge text={VERDICT[state].label} tone={tone(state)} />;
 }
 
-/** The figures above the list: the pooled return rate and the categories that return most, the styles by priority, and
- *  how much of the returned units came from the top tenth of each style's returners. */
+/** Background to the list, closed until asked for: the pooled return rate and the categories that return most, the
+ *  styles by priority, and how much of the returned units came from the top tenth of each style's returners. */
 function ProductSummary({ styles }: { styles: Style[] }) {
   const purchased = styles.reduce((sum, s) => sum + s.purchased_units, 0);
   const requested = styles.reduce((sum, s) => sum + s.requested_units, 0);
@@ -92,20 +92,23 @@ function ProductSummary({ styles }: { styles: Style[] }) {
     .slice(0, 7);
   const scale = scaleOf([overall, ...categories.map((c) => c.value)]);
   return (
-    <div className="grid even">
-      <Panel
-        title="Return rate by category"
-        help={`Requested over purchased units on mature lines; the seven categories that return most. The line on each bar is the rate across all styles. Bars run from 0 to ${percent(scale, 0)}.`}
-      >
+    <Fold
+      title="Return rate by category"
+      note={`all styles ${percent(overall)} / ${number(risky)} of ${plural(styles.length, "style")} Critical or High`}
+      help={`Requested over purchased units on mature lines; the seven categories that return most. The line on each bar is the rate across all styles. Bars run from 0 to ${percent(scale, 0)}.`}
+    >
+      <div className="grid even">
         <div className="stack">
           <MeterRow name="All styles" value={`${percent(overall)} · ${number(requested)} of ${number(purchased)} units`} share={on(overall, scale)} tone="quiet" />
           {categories.map((c) => (
             <MeterRow key={c.name} name={label(c.name)} value={percent(c.value, 0)} share={on(c.value, scale)} mark={on(overall, scale)} markLabel={`all styles ${percent(overall)}`} />
           ))}
         </div>
-      </Panel>
-      <Panel title={`Styles by ${RISK_NAME.toLowerCase()}`} help={RISK_HELP}>
         <div className="stack">
+          <h3 className="titled">
+            Styles by {RISK_NAME.toLowerCase()}
+            <Info text={RISK_HELP} />
+          </h3>
           <Split
             label={`${plural(styles.length, "style")} by ${RISK_NAME.toLowerCase()}`}
             format={(value) => number(value)}
@@ -125,8 +128,8 @@ function ProductSummary({ styles }: { styles: Style[] }) {
             help="Share of returned units that came from the top tenth of each style's returners, across styles."
           />
         </div>
-      </Panel>
-    </div>
+      </div>
+    </Fold>
   );
 }
 
@@ -225,7 +228,7 @@ export function StyleQueue() {
       <LoadState state={all} />
       {all.data && shown && (
         <>
-          <div className="tiles" role="group" aria-label="Styles by reading; choose one to filter the list">
+          <div className="tiles n3" role="group" aria-label="Styles by reading; choose one to filter the list">
             {LEAD.map((value) => (
               <Tile
                 key={value}
@@ -239,7 +242,6 @@ export function StyleQueue() {
               />
             ))}
           </div>
-          <ProductSummary styles={all.data} />
           <Headline styles={all.data} runId={runId} />
           <Panel>
             <div className="filters">
@@ -361,6 +363,7 @@ export function StyleQueue() {
               </div>
             )}
           </Panel>
+          <ProductSummary styles={all.data} />
         </>
       )}
     </div>
@@ -497,172 +500,177 @@ export function StyleDetailPage() {
       </PageTitle>
       <LoadState state={state} />
       {detail && s && (
-        <div className="grid auto">
-          <Panel title="Rate against similar styles" help="Requested over purchased units on mature sale lines. The line on the first bar is the pooled return rate of the style's category; a style that is the only one in its category has nothing to be compared with.">
-            <div className="stack">
-              <MeterRow
-                name="Return rate"
-                value={`${percent(s.raw_return_rate)} · ${alone ? "only style in its category" : `similar styles ${percent(s.category_return_rate)}`}`}
-                share={s.raw_return_rate}
-                mark={alone ? null : s.category_return_rate}
-                tone="accent"
-              />
+        <>
+          {/* the reading first, then the rate it rests on and the reasons given, then who to open */}
+          <Panel
+            title="Product or customer pattern"
+            help="Written by fixed rules from the numbers on this page; no model writes it."
+            aside={
+              <span className="priority">
+                <span className="small">{RISK_NAME}</span>
+                <Info text={RISK_HELP} />
+                <RiskBadge level={s.risk_level} />
+              </span>
+            }
+          >
+            <p>{s.assessment.summary}</p>
+            <div className="grid even">
               <div>
-                <Row name="Units requested / purchased">
-                  {number(s.requested_units)} / {number(s.purchased_units)}
-                </Row>
-                <Row name="Expected rate" help="The style's own rate shrunk toward its category: the estimate the comparison uses. A style with few sales leans on the category.">
-                  {percent(s.shrunk_return_rate)}
-                  {s.deviation !== null && !alone && <span className="muted"> ({points(s.deviation)} against the category)</span>}
-                </Row>
-                <Row name="Mature sale lines" help="At least 20 are needed for a verdict.">
-                  {number(s.mature_sale_lines)} {lowVolume(s) && <Badge text="low volume: leans on the category" tone="gray" />}
-                </Row>
+                <h3>Supporting signals</h3>
+                <ul className="checklist one">
+                  {s.assessment.supporting.length ? s.assessment.supporting.map((text) => <li key={text} className="present">{text}</li>) : <li className="missing">none</li>}
+                </ul>
               </div>
-              <MeterRow
-                name="Quality-reason share"
-                value={percent(s.damage_share)}
-                share={s.damage_share}
-                mark={QUALITY_FIRES_AT}
-                markLabel="the quality signal fires at 30%"
-                tone="accent"
-                help="Share of the style's requested units that name a quality reason; carrier damage excluded. The line is where the quality signal fires: 30%."
-              />
-              {categoryQuality && (
+              <div>
+                <h3>Contradictory signals</h3>
+                <ul className="checklist one">
+                  {s.assessment.contradicting.length ? s.assessment.contradicting.map((text) => <li key={text} className="missing">{text}</li>) : <li className="missing">none</li>}
+                </ul>
+              </div>
+            </div>
+          </Panel>
+          <div className="grid even">
+            <Panel title="Rate against similar styles" help="Requested over purchased units on mature sale lines. The line on the first bar is the pooled return rate of the style's category; a style that is the only one in its category has nothing to be compared with.">
+              <div className="stack">
                 <MeterRow
-                  name={`Quality-reason share, ${label(s.category)} category`}
-                  value={percent(categoryQuality.share)}
-                  share={categoryQuality.share}
+                  name="Return rate"
+                  value={`${percent(s.raw_return_rate)} · ${alone ? "only style in its category" : `similar styles ${percent(s.category_return_rate)}`}`}
+                  share={s.raw_return_rate}
+                  mark={alone ? null : s.category_return_rate}
+                  tone="accent"
+                />
+                <div>
+                  <Row name="Units requested / purchased">
+                    {number(s.requested_units)} / {number(s.purchased_units)}
+                  </Row>
+                  <Row name="Expected rate" help="The style's own rate shrunk toward its category: the estimate the comparison uses. A style with few sales leans on the category.">
+                    {percent(s.shrunk_return_rate)}
+                    {s.deviation !== null && !alone && <span className="muted"> ({points(s.deviation)} against the category)</span>}
+                  </Row>
+                  <Row name="Mature sale lines" help="At least 20 are needed for a verdict.">
+                    {number(s.mature_sale_lines)} {lowVolume(s) && <Badge text="low volume: leans on the category" tone="gray" />}
+                  </Row>
+                </div>
+                <MeterRow
+                  name="Quality-reason share"
+                  value={percent(s.damage_share)}
+                  share={s.damage_share}
                   mark={QUALITY_FIRES_AT}
                   markLabel="the quality signal fires at 30%"
-                  tone="quiet"
-                  help={`The same share over the ${plural(categoryQuality.styles, "style")} of the category that have one, this style included, weighted by requested units. The line is the same 30%.`}
+                  tone="accent"
+                  help="Share of the style's requested units that name a quality reason; carrier damage excluded. The line is where the quality signal fires: 30%."
                 />
-              )}
-              <MeterRow
-                name="Linked-claim share"
-                value={`${percent(s.linked_claim_share)} · ${plural(s.linked_claimers, "linked claimant")}`}
-                share={s.linked_claim_share}
-                mark={TARGETING_FIRES_AT}
-                markLabel="the customer-driven signal fires at 7.5%"
-                tone="accent"
-                help="The line is where the customer-driven signal fires: 7.5%, with at least 3 linked claimants."
-              />
-            </div>
-          </Panel>
-          <Panel title="Sizes" help="Return rate of each size, its colours added up. The line is the style's own return rate, so a size that stands out from the rest can be seen.">
-            <Sizes detail={detail} />
-          </Panel>
-          <Panel title="Reasons given" help="Share of the style's requested units by reason, from the codebook; the customer's free text is never shown.">
-            {s.reason_codes.length === 0 ? (
-              <p className="muted">No return request on mature lines.</p>
-            ) : (
-              <div className="stack">
-                {s.reason_codes.map((r) => (
+                {categoryQuality && (
                   <MeterRow
-                    key={r.code}
-                    name={<Named name={label(r.code)} note={label(r.group)} />}
-                    value={`${percent(s.requested_units ? r.units / s.requested_units : null, 0)} · ${plural(r.units, "unit")} / ${plural(r.lines, "line")}`}
-                    share={s.requested_units ? r.units / s.requested_units : null}
+                    name={`Quality-reason share, ${label(s.category)} category`}
+                    value={percent(categoryQuality.share)}
+                    share={categoryQuality.share}
+                    mark={QUALITY_FIRES_AT}
+                    markLabel="the quality signal fires at 30%"
+                    tone="quiet"
+                    help={`The same share over the ${plural(categoryQuality.styles, "style")} of the category that have one, this style included, weighted by requested units. The line is the same 30%.`}
                   />
-                ))}
-              </div>
-            )}
-          </Panel>
-          <div className="wide">
-            <Panel
-              title="Product or customer pattern"
-              help="Written by fixed rules from the numbers on this page; no model writes it."
-              aside={
-                <span className="priority">
-                  <span className="small">{RISK_NAME}</span>
-                  <Info text={RISK_HELP} />
-                  <RiskBadge level={s.risk_level} />
-                </span>
-              }
-            >
-              <p>{s.assessment.summary}</p>
-              <div className="grid even">
-                <div>
-                  <h3>Supporting signals</h3>
-                  <ul className="checklist one">
-                    {s.assessment.supporting.length ? s.assessment.supporting.map((text) => <li key={text} className="present">{text}</li>) : <li className="missing">none</li>}
-                  </ul>
-                </div>
-                <div>
-                  <h3>Contradictory signals</h3>
-                  <ul className="checklist one">
-                    {s.assessment.contradicting.length ? s.assessment.contradicting.map((text) => <li key={text} className="missing">{text}</li>) : <li className="missing">none</li>}
-                  </ul>
-                </div>
-              </div>
-            </Panel>
-          </div>
-          <div className="wide">
-            <Panel title="Who returned it" help="Each customer opens their case page. Product evidence never clears a customer automatically, and being on this list does not put a customer in the review queue.">
-              <div className="grid even who">
+                )}
                 <MeterRow
-                  name="Returners in the review queue"
-                  value={flagged ? `${percent(flagged.share, 0)} · ${number(flagged.numerator)} of ${number(flagged.denominator)} returners` : `n/a · ${number(s.unique_returners)} returners`}
-                  share={flagged?.share}
-                  tone="flag"
-                  help="A share of returners, not a statement about the product."
-                />
-                <MeterRow
-                  name="Returners in a coordinated group"
-                  value={s.ring_returners === null ? "n/a" : `${number(s.ring_returners)} of ${plural(s.unique_returners, "returner")}`}
-                  share={s.ring_returners === null || !s.unique_returners ? null : s.ring_returners / s.unique_returners}
-                  tone="flag"
-                  help="Returners whose group of linked accounts shows coordinated claims. Evidence about the group, not a finding about any member."
+                  name="Linked-claim share"
+                  value={`${percent(s.linked_claim_share)} · ${plural(s.linked_claimers, "linked claimant")}`}
+                  share={s.linked_claim_share}
+                  mark={TARGETING_FIRES_AT}
+                  markLabel="the customer-driven signal fires at 7.5%"
+                  tone="accent"
+                  help="The line is where the customer-driven signal fires: 7.5%, with at least 3 linked claimants."
                 />
               </div>
-              <ReturnersTable returners={detail.returners} runId={runId} />
             </Panel>
-          </div>
-          <Panel
-            title="Customer concentration"
-            help="Share of returned units from the style's heaviest returners (cumulative; at least one account), and from everyone outside the top 10%. A high share from few accounts can mean the returns come from the customers rather than the product."
-          >
-            {s.concentration ? (
-              <div className="stack">
-                {s.concentration.map((band) => (
-                  <MeterRow key={band.band} name={BANDS[band.band]} value={`${percent(band.share, 0)} · ${plural(band.returners, "returner")}`} share={band.share} tone={band.band === "others" ? "quiet" : "ink"} />
-                ))}
-              </div>
-            ) : (
-              <p className="muted">Not stored for this run; score the dataset again to see it.</p>
-            )}
-          </Panel>
-          <Panel title="When in the window">
-            <div className="stack">
-              <Row name="Median return day" note="Days after delivery">
-                {s.median_return_day === null ? "n/a" : number(s.median_return_day)}
-              </Row>
-              <MeterRow name="Requests in the last five days of the window" value={percent(s.share_in_last_five_days, 0)} share={s.share_in_last_five_days} />
-            </div>
-          </Panel>
-          <Panel title="Scores of the returners" help="Scores are training reference percentiles from 0 to 100, not probabilities. The line is the median score of the dataset's eligible customers.">
-            <div className="stack">
-              <MeterRow
-                name="Median score of the returners"
-                value={`${s.median_returner_score === null ? "n/a" : s.median_returner_score.toFixed(1)} · dataset median ${median === null ? "n/a" : median.toFixed(1)}`}
-                share={s.median_returner_score === null ? null : s.median_returner_score / 100}
-                mark={median === null ? null : median / 100}
-                tone="accent"
-              />
-              {s.median_returner_score !== null && median !== null && (
-                <div>
-                  {s.median_returner_score > median + 10 ? (
-                    <Badge text="Well above the dataset's median" tone="gray" />
-                  ) : (
-                    <Badge text="About like everyone else" tone="gray" />
-                  )}
+            <Panel title="Reasons given" help="Share of the style's requested units by reason, from the codebook; the customer's free text is never shown.">
+              {s.reason_codes.length === 0 ? (
+                <p className="muted">No return request on mature lines.</p>
+              ) : (
+                <div className="stack">
+                  {s.reason_codes.map((r) => (
+                    <MeterRow
+                      key={r.code}
+                      name={<Named name={label(r.code)} note={label(r.group)} />}
+                      value={`${percent(s.requested_units ? r.units / s.requested_units : null, 0)} · ${plural(r.units, "unit")} / ${plural(r.lines, "line")}`}
+                      share={s.requested_units ? r.units / s.requested_units : null}
+                    />
+                  ))}
                 </div>
               )}
+            </Panel>
+          </div>
+          <Panel title="Who returned it" help="Each customer opens their case page. Product evidence never clears a customer automatically, and being on this list does not put a customer in the review queue.">
+            <div className="grid even who">
+              <MeterRow
+                name="Returners in the review queue"
+                value={flagged ? `${percent(flagged.share, 0)} · ${number(flagged.numerator)} of ${number(flagged.denominator)} returners` : `n/a · ${number(s.unique_returners)} returners`}
+                share={flagged?.share}
+                tone="flag"
+                help="A share of returners, not a statement about the product."
+              />
+              <MeterRow
+                name="Returners in a coordinated group"
+                value={s.ring_returners === null ? "n/a" : `${number(s.ring_returners)} of ${plural(s.unique_returners, "returner")}`}
+                share={s.ring_returners === null || !s.unique_returners ? null : s.ring_returners / s.unique_returners}
+                tone="flag"
+                help="Returners whose group of linked accounts shows coordinated claims. Evidence about the group, not a finding about any member."
+              />
             </div>
+            <ReturnersTable returners={detail.returners} runId={runId} />
           </Panel>
-          <div className="wide">
-            <Panel title="Return rate by month" help="Requested over purchased units on mature sale lines, by the month of the order. The units behind each month's rate are in the table under the chart: a rate on a handful of units moves a lot.">
+          {/* background, closed until asked for; two to a row */}
+          <div className="grid even">
+            <Fold title="Sizes" help="Return rate of each size, its colours added up. The line is the style's own return rate, so a size that stands out from the rest can be seen.">
+              <Sizes detail={detail} />
+            </Fold>
+            <Fold
+              title="Customer concentration"
+              help="Share of returned units from the style's heaviest returners (cumulative; at least one account), and from everyone outside the top 10%. A high share from few accounts can mean the returns come from the customers rather than the product."
+            >
+              {s.concentration ? (
+                <div className="stack">
+                  {s.concentration.map((band) => (
+                    <MeterRow key={band.band} name={BANDS[band.band]} value={`${percent(band.share, 0)} · ${plural(band.returners, "returner")}`} share={band.share} tone={band.band === "others" ? "quiet" : "ink"} />
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">Not stored for this run; score the dataset again to see it.</p>
+              )}
+            </Fold>
+            <Fold title="When in the window" note={`${percent(s.share_in_last_five_days, 0)} in the last five days`}>
+              <div className="stack">
+                <Row name="Median return day" note="Days after delivery">
+                  {s.median_return_day === null ? "n/a" : number(s.median_return_day)}
+                </Row>
+                <MeterRow name="Requests in the last five days of the window" value={percent(s.share_in_last_five_days, 0)} share={s.share_in_last_five_days} />
+              </div>
+            </Fold>
+            <Fold
+              title="Scores of the returners"
+              note={s.median_returner_score === null ? undefined : `median ${s.median_returner_score.toFixed(1)}`}
+              help="Scores are training reference percentiles from 0 to 100, not probabilities. The line is the median score of the dataset's eligible customers."
+            >
+              <div className="stack">
+                <MeterRow
+                  name="Median score of the returners"
+                  value={`${s.median_returner_score === null ? "n/a" : s.median_returner_score.toFixed(1)} · dataset median ${median === null ? "n/a" : median.toFixed(1)}`}
+                  share={s.median_returner_score === null ? null : s.median_returner_score / 100}
+                  mark={median === null ? null : median / 100}
+                  tone="accent"
+                />
+                {s.median_returner_score !== null && median !== null && (
+                  <div>
+                    {s.median_returner_score > median + 10 ? (
+                      <Badge text="Well above the dataset's median" tone="gray" />
+                    ) : (
+                      <Badge text="About like everyone else" tone="gray" />
+                    )}
+                  </div>
+                )}
+              </div>
+            </Fold>
+          </div>
+          <Fold title="Return rate by month" help="Requested over purchased units on mature sale lines, by the month of the order. The units behind each month's rate are in the table under the chart: a rate on a handful of units moves a lot.">
               {s.monthly && s.monthly.length > 1 ? (
                 <>
                 <LineChart
@@ -681,7 +689,7 @@ export function StyleDetailPage() {
                       <tr>
                         <th scope="col">Order month</th>
                         <th scope="col">Requested / purchased units</th>
-                        <th scope="col">Return rate</th>
+                        <th scope="col" className="r">Return rate</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -691,7 +699,7 @@ export function StyleDetailPage() {
                           <td className="num">
                             {number(m.requested_units)} / {number(m.purchased_units)}
                           </td>
-                          <td className="num">{m.purchased_units ? percent(m.requested_units / m.purchased_units) : "n/a"}</td>
+                          <td className="r">{m.purchased_units ? percent(m.requested_units / m.purchased_units) : "n/a"}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -701,10 +709,8 @@ export function StyleDetailPage() {
               ) : (
                 <p className="muted">{s.monthly ? "One month of mature sale lines: no trend to draw." : "Not stored for this run; score the dataset again to see it."}</p>
               )}
-            </Panel>
-          </div>
-          <div className="wide">
-            <Panel title="Evidence with denominators and SKU drill-down">
+          </Fold>
+          <Fold title="Evidence and SKUs" note={plural(detail.skus.length, "variant")}>
               {detail.signals.map((signal) => (
                 <Row key={signal.code} name={signal.label}>
                   {signal.value === null ? "n/a" : number(signal.value)}
@@ -717,7 +723,7 @@ export function StyleDetailPage() {
                     <tr>
                       <th scope="col">SKU</th>
                       <th scope="col">Size / colour</th>
-                      <th scope="col">Catalog price</th>
+                      <th scope="col" className="r">Catalog price</th>
                       <th scope="col">Requested / purchased units</th>
                       <th scope="col">Support</th>
                     </tr>
@@ -729,7 +735,7 @@ export function StyleDetailPage() {
                         <td>
                           {sku.size} / {sku.colour}
                         </td>
-                        <td className="num">{rupees(sku.unit_price_inr)}</td>
+                        <td className="r">{rupees(sku.unit_price_inr)}</td>
                         <td className="num">
                           {sku.purchased_units ? <Meter inline value={sku.requested_units / sku.purchased_units} mark={s.raw_return_rate} tone="accent" /> : null}
                           {number(sku.requested_units)} / {number(sku.purchased_units)}
@@ -743,9 +749,8 @@ export function StyleDetailPage() {
                   </tbody>
                 </table>
               </div>
-            </Panel>
-          </div>
-        </div>
+          </Fold>
+        </>
       )}
     </div>
   );

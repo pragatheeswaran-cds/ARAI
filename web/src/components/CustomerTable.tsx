@@ -76,17 +76,25 @@ export function Tip({ text, children }: { text: string | string[]; children: Rea
   );
 }
 
+const ROW_CHIPS = 2;
 /** Up to three plain-language chips, in the order the score breakdown ranks their families. The numbers behind them are
  *  one help bubble for the set, reached by hover, focus or tap. */
 export function Chips({ signals, short = false }: { signals: PrimarySignal[]; short?: boolean }) {
   if (!signals.length) return <span className="muted">{short ? "none listed" : "none of the listed observations"}</span>;
+  // a row of a list shows the first two and counts the rest; the bubble (and a screen reader) has them all
+  const shown = short ? signals.slice(0, ROW_CHIPS) : signals;
   return (
     <Tip text={signals.map(signalTooltip)}>
-      {signals.map((signal) => (
+      {shown.map((signal) => (
         <span key={signal.tag} className={`chip family-${signal.family ?? "none"}`}>
           {short ? SHORT_LABELS[signal.tag] ?? signal.label : signal.label}
         </span>
       ))}
+      {signals.length > shown.length && (
+        <span className="chip more" aria-hidden="true">
+          +{signals.length - shown.length}
+        </span>
+      )}
     </Tip>
   );
 }
@@ -170,7 +178,7 @@ type Props = {
   grouped?: boolean;
   selection?: Selection;
   showRule?: boolean;
-  /** Adds the account's email, phone and region: the list a customer is looked up in. */
+  /** Adds the account's email, phone and region under the customer: the list a customer is looked up in. */
   contact?: boolean;
   /** The Cases page's query string, without the "?", of the list these rows are shown in: every link to a case page carries
    *  it as `from`, so the case page can lead back to this list and on to its next case. */
@@ -178,8 +186,8 @@ type Props = {
 };
 
 /** Everything the status cell leaves out, for its help bubble. */
-function statusLines(c: Customer): string[] {
-  return [workflowNote(c), earlierDecisionNote(c), historyNote(c), c.latest_disposition ? `latest note: ${label(c.latest_disposition)}` : "no note yet"].filter((line): line is string => !!line);
+function statusLines(c: Customer, holder: string | null): string[] {
+  return [holder, workflowNote(c), earlierDecisionNote(c), historyNote(c), c.latest_disposition ? `latest note: ${label(c.latest_disposition)}` : "no note yet"].filter((line): line is string => !!line);
 }
 
 /** The share of mature units a customer buying the same products would be expected to ask to return; null when the API
@@ -212,8 +220,9 @@ function Head({ text, help, className }: { text: string; help?: string; classNam
   );
 }
 
-/** The case list: one row per case (AM-80). The case and its customer are one column: a case is named by the dataset's
- *  date and the customer's own number, and a customer without a case is listed by its ID. Status and next step come before
+/** The case list: one row per case (AM-80), two lines a row at most. The case and its customer are one column: a case is
+ *  named by the dataset's date and the customer's own number, and a customer without a case is listed by its ID; under it,
+ *  muted, what changed since the previous dataset and, with `contact`, the account's email, phone and region. Status and next step come before
  *  the money, so who holds a case is on screen at 1366 wide. What a row leaves out is in its help bubbles (hover, focus or
  *  tap) and on the case page, which every row opens. The score and the return rate are drawn as bars with their numbers;
  *  the line on the return-rate bar is the rate expected for the customer's basket, shown only where the API serves one.
@@ -248,23 +257,21 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
             <Head
               text="Case"
               help={
-                'A case is the review of a customer in this dataset: everyone in the review queue, and anyone a reviewer acted on. It is named by the dataset\'s date and the customer\'s own number; a customer without a case is listed by its customer ID. Select it to open the case. Under it, where there is a previous dataset: "new" means the customer was not in that dataset\'s review queue, "was #3" is its rank there.'
+                'A case is the review of a customer in this dataset: everyone in the review queue, and anyone a reviewer acted on. It is named by the dataset\'s date and the customer\'s own number; a customer without a case is listed by its customer ID. Select it to open the case. Under it, in grey: "insufficient history" for a customer who is not ranked, "cleared heavy returner" for a heavy returner left out of the queue, and, where there is a previous dataset, "new" means the customer was not in that dataset\'s review queue, "was #3" is its rank there.'
               }
             />
-            {contact && <th scope="col">Email / phone</th>}
-            {contact && <th scope="col">Region</th>}
             <Head text={fallback ? "Return-rate percentile" : "Score"} help={SCORE_HELP} />
             <Head text="Level" help={TIER_HELP} />
-            <Head className="col-patterns" text="Patterns" help="Up to three observations, the one the score leans on most first. Hover, focus or tap a row's patterns for their numbers." />
+            <Head className="col-patterns" text="Patterns" help="Up to three observations, the one the score leans on most first; a row shows two and counts the rest. Hover, focus or tap a row's patterns for all of them and their numbers." />
             {showStatus && (
-              <Head text="Status" help="Where the review stands in this dataset, who holds a case in review or escalated and for how long. Hover, focus or tap it for who opened or decided it, earlier datasets and the latest note." />
+              <Head text="Status" help="Where the review stands in this dataset; under it, who holds a case in review or escalated and for how long, and a decision on an earlier dataset. Hover, focus or tap it for who opened or decided it, earlier datasets and the latest note." />
             )}
             {showGate && <Head text="Next step" help={`${GATE_HELP} Shown until somebody starts the review.`} />}
             <Head
               text="Return rate"
               help="Bar: units requested for return on mature sale lines (rejected requests count, withdrawn ones do not) over the units bought on them. Line and second figure: the rate expected for a customer buying the same products, where one is known. Hover, focus or tap a row's rate for the units."
             />
-            {!compact && <Head text="Refunded (INR)" help="Refunds paid on refunded return lines in this dataset. An asterisk marks an amount partly paid on transaction claims; hover, focus or tap it for the part." />}
+            {!compact && <Head className="amount" text="Refunded (INR)" help="Refunds paid on refunded return lines in this dataset. An asterisk marks an amount partly paid on transaction claims; hover, focus or tap it for the part." />}
             {!compact && <Head text="Linked" help="Accounts in this customer's linked-account group, the customer included, and the kind of group. Select the number to see the group." />}
             {rule && <Head text="Return-rate rule" help="Rank of the same customer when customers are ordered by raw return rate alone" />}
           </tr>
@@ -279,6 +286,14 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
             const cased = hasCase(c);
             const marks = changeMarks(c);
             const holder = holderNote(c, now);
+            // the second line of the case cell: why a customer stands out of the queue, what changed, how to reach the account
+            const under: string[] = [
+              ...(!c.rank ? ["insufficient history"] : []),
+              ...(cleared ? ["cleared heavy returner"] : []),
+              ...marks,
+              ...(contact ? [c.contact.email, c.contact.phone, c.contact.region ? label(c.contact.region) : null].filter((part): part is string => !!part) : []),
+            ];
+            const second = [holder, c.earlier_decision ? `earlier: ${SHORT_OUTCOME[c.earlier_decision.outcome]}` : null].filter(Boolean).join(" · ");
             return (
               <tr key={c.customer_id} className={member ? "member" : undefined}>
                 {selection && (
@@ -293,28 +308,18 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
                   <Link className="link mono" to={to}>
                     {cased ? caseId(c.customer_id, cutoff) : c.customer_id}
                   </Link>
-                  {!c.rank && (
-                    <>
-                      {" "}
-                      <Badge text="insufficient history" tone="gray" />
-                    </>
-                  )}
-                  {cleared && (
-                    <>
-                      {" "}
-                      <Badge text="cleared heavy returner" tone="gray" />
-                    </>
-                  )}
                   {why && <Info text={`Not selected: ${why}`} />}
-                  {marks.length > 0 && <small>{marks.join(" · ")}</small>}
+                  {under.length > 0 && (
+                    <small className="under">
+                      {under.map((part, index) => (
+                        <span key={index}>
+                          {index > 0 && " · "}
+                          <span className="nowrap">{part}</span>
+                        </span>
+                      ))}
+                    </small>
+                  )}
                 </td>
-                {contact && (
-                  <td>
-                    {c.contact.email ?? c.contact.phone ?? <span className="muted">n/a</span>}
-                    {c.contact.email && c.contact.phone && <span className="muted"> {c.contact.phone}</span>}
-                  </td>
-                )}
-                {contact && <td>{c.contact.region ? label(c.contact.region) : <span className="muted">n/a</span>}</td>}
                 <td className="num">
                   {c.risk_score === null ? (
                     <span className="muted">n/a</span>
@@ -333,7 +338,7 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
                 </td>
                 {showStatus && (
                   <td className="status">
-                    <Tip text={statusLines(c)}>
+                    <Tip text={statusLines(c, holder)}>
                       <Badge text={STATE_LABEL[c.workflow.state]} className={`state-${c.workflow.state}`} tone="gray" />
                       {c.workflow.outcome && (
                         <>
@@ -341,13 +346,7 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
                           <Badge text={SHORT_OUTCOME[c.workflow.outcome]} tone={c.workflow.outcome === "confirmed" ? "green" : "gray"} />
                         </>
                       )}
-                      {c.earlier_decision && (
-                        <>
-                          {" "}
-                          <Badge text={`earlier: ${SHORT_OUTCOME[c.earlier_decision.outcome]}`} tone="gray" />
-                        </>
-                      )}
-                      {holder && <small>{holder}</small>}
+                      {second && <small aria-hidden="true">{second}</small>}
                     </Tip>
                   </td>
                 )}
@@ -359,12 +358,12 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
                     <Tip text={rateTooltip(c)}>
                       <Meter inline width={48} value={rate} mark={expected} tone="accent" />
                       {percent(rate, 0)}
-                      {expected !== null && <small>vs {percent(expected, 0)} expected</small>}
+                      {expected !== null && <small>expected {percent(expected, 0)}</small>}
                     </Tip>
                   )}
                 </td>
                 {!compact && (
-                  <td className="num">
+                  <td className="num amount">
                     {c.refunded_inr === null || c.refunded_inr === undefined ? (
                       <span className="muted">n/a</span>
                     ) : c.claim_refunded_inr ? (
@@ -375,7 +374,7 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
                   </td>
                 )}
                 {!compact && (
-                  <td>
+                  <td className="linked">
                     {c.community ? (
                       <>
                         <Link to={`/runs/${runId}/customers?view=groups&group=${encodeURIComponent(c.community.id)}`} aria-label={`${plural(c.community.size, "account")}: open linked-account group ${c.community.id}`}>

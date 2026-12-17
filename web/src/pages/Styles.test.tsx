@@ -89,6 +89,19 @@ describe("products list", () => {
     expect(screen.getByText("Two styles with similar return rates and different stories")).toBeInTheDocument();
   });
 
+  it("shows three tiles and one summary above the list, and keeps the category rates closed under it", async () => {
+    await list();
+    expect(document.querySelectorAll(".tiles.n3 .tile")).toHaveLength(3);
+    expect(document.querySelectorAll(".products > .panel")).toHaveLength(2); // the headline pair and the list
+    const categories = screen.getByRole("heading", { name: "Return rate by category" });
+    expect(categories.closest("details")).not.toHaveAttribute("open");
+    expect(categories.closest("summary")).toHaveTextContent("2 of 5 styles Critical or High");
+    expect(screen.queryByText("All styles")).toBeNull();
+    await userEvent.click(categories);
+    expect(screen.getByText("All styles").closest(".pair")).toHaveTextContent("26.5% · 106 of 400 units");
+    expect(screen.getByText("Critical or High").closest(".signal")).toHaveTextContent("2 of 5 styles");
+  });
+
   it("says a style is the only one in its category instead of comparing it with itself", async () => {
     await list();
     const dress = screen.getByRole("row", { name: /Brand A Dress/ });
@@ -157,9 +170,30 @@ describe("style page", () => {
     await screen.findByText("Who returned it");
     await screen.findByText(/^Quality-reason share, |only style in its category/);
   };
+  /** Open a closed section of the page by its title. */
+  const unfold = (title: string) => userEvent.click(screen.getByRole("heading", { name: title }));
+
+  it("leads with the reading, the rate and who returned it, and keeps the secondary sections closed", async () => {
+    await open(detail);
+    const panels = [...document.querySelectorAll(".products .panel h2")].map((h) => h.textContent);
+    expect(panels).toEqual(["Product or customer pattern", "Rate against similar styles", "Reasons given", "Who returned it"]);
+    for (const title of ["Sizes", "Customer concentration", "When in the window", "Scores of the returners", "Return rate by month", "Evidence and SKUs"]) {
+      expect(screen.getByRole("heading", { name: title }).closest("details")).not.toHaveAttribute("open");
+    }
+    expect(screen.queryByText("Size S")).toBeNull();
+    // what a closed section holds is said on it where one figure does it
+    expect(screen.getByRole("heading", { name: "When in the window" }).closest("summary")).toHaveTextContent("25% in the last five days");
+    expect(screen.getByRole("heading", { name: "Scores of the returners" }).closest("summary")).toHaveTextContent("median 81.4");
+    await unfold("Evidence and SKUs");
+    expect(screen.getByRole("row", { name: /BB-JKT-02-S-BLK/ })).toHaveTextContent("INR 3,499");
+    await unfold("Customer concentration");
+    expect(screen.getByText("Top 10% of returners").closest(".pair")).toHaveTextContent("50% · 2 returners");
+  });
 
   it("draws sizes and reasons, and links each returner to their case page", async () => {
     await open(detail);
+    await unfold("Sizes");
+    await unfold("Scores of the returners");
     expect(screen.getByText("Size S").closest(".pair")).toHaveTextContent("50% · 20 of 40 units");
     expect(screen.getByText("Size M").closest(".pair")).toHaveTextContent("10% · 4 of 40 units");
     expect(screen.getByText(/item not received/, { selector: "strong" }).closest(".pair")).toHaveTextContent("50% · 12 units / 9 lines");
@@ -230,6 +264,7 @@ describe("style page", () => {
   it("writes months as on the case page and the units behind each month's rate", async () => {
     const monthly = [{ month: "2026-03", purchased_units: 20, requested_units: 5 }, { month: "2026-04", purchased_units: 30, requested_units: 12 }];
     await open({ ...detail, style: { ...STYLES[0], monthly } } as StyleDetail);
+    await unfold("Return rate by month");
     const units = within(screen.getByRole("table", { name: "Units by order month" }));
     expect(units.getByRole("row", { name: /^Mar 26/ })).toHaveTextContent("5 / 20");
     expect(units.getByRole("row", { name: /^Mar 26/ })).toHaveTextContent("25.0%");
