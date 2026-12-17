@@ -88,3 +88,13 @@ table.cases-table td.case small.under { white-space: normal; max-width: 260px; }
   .cases-table .col-patterns { display: none; }
   .cases-tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* A queue row is two lines at most. The shared rule `table.dense td small { white-space: normal }` ties with the
+   rule above on specificity and let the second line wrap, so these are written one class stronger. The full text of
+   anything cut here is in the cell's bubble. */
+table.dense.cases-table td small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.dense.cases-table td.status { white-space: nowrap; }
+table.dense.cases-table td.status small { max-width: 150px; }
+table.dense.cases-table td.status .badge + .badge { margin-left: 2px; }
+table.dense.cases-table td.linked { white-space: nowrap; }
+table.dense.cases-table td.case small.under { white-space: nowrap; max-width: 158px; }
