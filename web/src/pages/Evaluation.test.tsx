@@ -62,6 +62,11 @@ const show = async (data: Experiment) => {
   await screen.findByText("How often each ranking is right");
 };
 
+// the ranking table is two tables, so neither is cut off at laptop width
+const quality = () => screen.getByRole("table", { name: "Precision, recall and gate of each ranking" });
+const reviewed = () => screen.getByRole("table", { name: "Honest groups each ranking would send for review" });
+const help = (text: RegExp) => screen.getByRole("button", { name: text });
+
 afterEach(() => vi.restoreAllMocks());
 
 describe("evaluation page", () => {
@@ -69,29 +74,53 @@ describe("evaluation page", () => {
     await show(report);
     const scorecard = screen.getByRole("row", { name: /Boosted trees, 15 leaves.*Candidate model/ });
     expect(within(scorecard).getByText("70.7%")).toBeInTheDocument();
-    expect(within(scorecard).getByText("1.9%")).toBeInTheDocument(); // household review rate
-    expect(within(screen.getByRole("row", { name: /Analyst rulebook/ })).getByText("35.3%")).toBeInTheDocument();
+    expect(within(within(reviewed()).getByRole("row", { name: /Boosted trees, 15 leaves/ })).getByText("1.9%")).toBeInTheDocument(); // household review rate
+    expect(within(quality()).getByRole("row", { name: /Analyst rulebook/ })).toHaveTextContent("35.3%");
     expect(within(screen.getByRole("row", { name: /Top 1%/ })).getByText("97.2% / 17.4%")).toBeInTheDocument();
     expect(within(screen.getByRole("row", { name: /^W2201/ })).getByText("70.3%")).toBeInTheDocument();
     expect(screen.getByText("Boosted trees, 15 leaves: precision")).toBeInTheDocument(); // the final test, named by the page
     expect(screen.getByText("416")).toBeInTheDocument(); // a count is shown as a count
   });
 
+  it("leads with the selected model's precision and recall against the rule, and keeps the benchmark framing", async () => {
+    await show(report);
+    expect(screen.getByRole("heading", { level: 1, name: "Analytics" })).toBeInTheDocument();
+    expect(screen.getByText("Model validation on a labelled benchmark.")).toBeInTheDocument();
+    const precision = screen.getByText("Precision at the 5% budget").closest(".tile") as HTMLElement;
+    expect(precision).toHaveTextContent("70.7%");
+    expect(precision).toHaveTextContent("return-rate rule 24.3%");
+    expect(screen.getByText("Recall at the 5% budget").closest(".tile")).toHaveTextContent("60.0%");
+    // the calibration target is a range with a verdict in words, not a sentence in the metric's name
+    const target = screen.getByText("reworded calibration.best_supervised_precision").closest(".pair") as HTMLElement;
+    expect(target).toHaveTextContent("target 75% to 85%");
+    expect(within(target).getByText("not met (below)")).toBeInTheDocument();
+    // the labels stay behind the reveal button
+    expect(screen.getByRole("button", { name: "Reveal benchmark labels" })).toBeInTheDocument();
+    expect(screen.queryByText("Customers labelled as return abuse in the benchmark")).toBeNull();
+  });
+
   it("leads with what the result depends on and whom the model wrongly reviews", async () => {
     await show(report);
     expect(screen.getByText("Without claim and timing features")).toBeInTheDocument();
-    const caveat = screen.getByText("Read this first.").parentElement!;
-    expect(caveat).toHaveTextContent("55.2% without the claim features, 56.1% without the timing features and 38.4% without both");
-    expect(caveat).toHaveTextContent("more often by the model (15.8%) than by the rule (6.7%); the gate has no check for them");
-    expect(caveat).toHaveTextContent("from 52% to 85%");
-    expect(caveat).toHaveTextContent("not met");
+    // one sentence up front; what it used to restate is drawn below, and the explanations sit beside those figures
+    expect(screen.getByText("Benchmark result, not live performance: quote the gap to the rule, not the level.")).toBeInTheDocument();
+    expect(screen.queryByText(/Read this first/)).toBeNull();
+    expect(screen.getByText("reworded ablation.without_claims").closest(".pair")).toHaveTextContent("55.2%");
+    expect(screen.getByText("reworded ablation.without_claims_and_timing").closest(".pair")).toHaveTextContent("38.4%");
+    expect(help(/more often than the rule does, and the gate has no check for them/)).toBeInTheDocument();
+    expect(help(/Across these tests the model's precision runs from 52% to 85%/)).toBeInTheDocument();
+    expect(help(/how sharp is a setting of the benchmark/)).toBeInTheDocument();
     const group = screen.getByRole("row", { name: /Two or more genuinely failed deliveries/ });
     expect(within(group).getByText("model reviews this group more often than the rule")).toBeInTheDocument();
     expect(within(screen.getByRole("row", { name: /Household members \(gate group\)/ })).queryByText(/more often/)).toBeNull();
     expect(screen.getByRole("row", { name: /Two or more genuinely failed deliveries/ })).not.toHaveTextContent("(gate group)");
     expect(screen.queryByRole("columnheader", { name: /Repeat genuine claimants reviewed/ })).toBeNull(); // not a gate group here
-    const stress = screen.getByRole("row", { name: /W2505: per-account action rate x0.5/ });
+    expect(within(reviewed()).getAllByRole("columnheader")).toHaveLength(4); // the ranking and the three gate groups of this experiment
+    expect(within(quality()).getAllByRole("columnheader")).toHaveLength(4);
+    // a stress test is drawn: the model's precision as the bar's number, the rule beside it, and the gate in words
+    const stress = screen.getByRole("group", { name: /W2505: per-account action rate x0.5/ });
     expect(within(stress).getByText("52.3%")).toBeInTheDocument();
+    expect(within(stress).getByText("rule 14.4%")).toBeInTheDocument();
     expect(within(stress).getByText("passed")).toBeInTheDocument();
   });
 
@@ -115,11 +144,9 @@ describe("evaluation page, experiment with a gate leg for repeat genuine claiman
   it("shows the fourth leg in the scorecard and says the group is gated and weighted", async () => {
     await show(gated);
     expect(screen.getByRole("columnheader", { name: /Repeat genuine claimants reviewed/ })).toBeInTheDocument();
-    const row = screen.getByRole("row", { name: /repeat claimants weighted x6.*Candidate model/ });
+    const row = within(reviewed()).getByRole("row", { name: /repeat claimants weighted x6/ });
     expect(within(row).getByText("4.9%")).toBeInTheDocument();
-    const caveat = screen.getByText("Read this first.").parentElement!;
-    expect(caveat).toHaveTextContent("are a gate group: the model sends 4.9% of them for review against 6.7% for the rule");
-    expect(caveat).toHaveTextContent("benchmark labels that live data would not have");
+    expect(help(/are a gate group, and the model was trained to weigh them more heavily, which uses benchmark labels that live data would not have/)).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /Two or more genuinely failed deliveries/ })).toHaveTextContent("(gate group)");
   });
   it("shows the fifth leg, for customers with one genuine failure, when the experiment has it", async () => {
@@ -133,8 +160,20 @@ describe("evaluation page, experiment with a gate leg for repeat genuine claiman
     };
     await show(five);
     expect(screen.getByRole("columnheader", { name: /One genuine failure reviewed/ })).toBeInTheDocument();
-    const row = screen.getByRole("row", { name: /repeat claimants x6, one failure x3.*Candidate model/ });
+    const row = within(reviewed()).getByRole("row", { name: /repeat claimants x6, one failure x3/ });
     expect(within(row).getByText("1.5%")).toBeInTheDocument();
+  });
+});
+
+describe("evaluation page, wording and colour", () => {
+  it("never calls a customer abusive, and keeps orange out of the curves", async () => {
+    await show(report);
+    expect(document.body.textContent).not.toMatch(/abusive|abused returns|abusing returns|\(ring\)/i);
+    expect(screen.getByText("Coordinated group claims")).toBeInTheDocument();
+    expect(help(/the share labelled as return abuse in the benchmark\. The line on a bar is the return-rate rule/)).toBeInTheDocument();
+    expect(document.querySelector("th[title], td[title], .badge[title]")).toBeNull(); // help is an Info, never only a title
+    const source = await import("./Evaluation.tsx?raw").then((m) => m.default as string);
+    expect(source).not.toMatch(/#eb6834|#fcfcfb|#898781|#52514e/);
   });
 });
 

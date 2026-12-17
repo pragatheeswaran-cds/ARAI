@@ -1,0 +1,72 @@
+/* Cases: the four views of the case list (pages/Cases.tsx) and the case table (components/CustomerTable.tsx). */
+
+/* filters: the ones in daily use on one line, the rest behind "More filters" */
+.more-filters { flex-basis: 100%; margin: 0; padding: 12px 14px; background: var(--soft); border-radius: 8px; }
+.more-filters[hidden] { display: none; }
+
+/* level chips, what is shown and the export, on one line above the table */
+.level-row { margin-bottom: 12px; gap: 8px; }
+.level-row > .small { display: inline-flex; align-items: center; }
+.level-row .chip-count { margin-left: 6px; font-weight: 400; opacity: 0.8; }
+.level-row .level-status { margin-left: 6px; }
+.level-row .level-export { margin-left: auto; }
+.load-more { margin: 12px 0 0; }
+
+/* progress tiles are buttons: the bar and its share sit under the count */
+.tiles button.tile .meter { margin-top: 2px; }
+
+/* the table: bars sit on the row's middle line, identifiers never wrap. Every default column has to fit 1366 wide beside
+   the sidebar: bars are 48px, cells are tighter than a dense table's, and the patterns cell is the one that gives way
+   (its chips wrap); second lines (who holds a case, the expected rate, the kind of group) never wrap. */
+.cases-table td .meter.inline { margin-right: 6px; }
+.cases-table td a.mono, .cases-table td span.mono { white-space: nowrap; }
+table.cases-table td { padding: 7px 6px; }
+table.cases-table thead th { padding: 8px 6px; white-space: normal; vertical-align: bottom; }
+table.cases-table td.patterns, table.cases-table td.status { white-space: normal; }
+table.cases-table td small { white-space: nowrap; }
+.cases-table td small.kind-ring { color: var(--flag-ink, #a04606); font-weight: 600; }
+.cases-table td.case .badge { vertical-align: middle; }
+
+/* help on something that is not a button (components/CustomerTable.tsx, Tip): focusable, the bubble is Info's */
+.tip { cursor: help; border-radius: 4px; }
+.info-tip .tip-line { display: block; }
+.info-tip .tip-line + .tip-line { margin-top: 6px; }
+
+/* bulk actions sit on the table they act on, and stay in view while its rows are ticked */
+.bulk-bar { position: sticky; top: 0; z-index: 5; margin-bottom: 12px; }
+.band.bulk-bar { background: var(--accent-soft); border-color: var(--control); }
+.group-figures { margin-top: 14px; }
+.bulk-bar .filters { margin-bottom: 0; }
+.bulk-bar .bulk-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0; }
+.bulk-bar .bulk-note-error { color: var(--flag-ink, #a04606); margin: 6px 0 0; }
+.bulk-bar .bulk-result { margin: 8px 0 0; }
+
+/* linked-account groups: the list beside the graph, the members below both */
+.groups-grid { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.45fr); align-items: start; }
+.groups-grid .small-table { max-height: 560px; }
+.groups-grid td button.quiet { min-height: 30px; padding: 0 8px; }
+.groups-grid td button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.groups-grid .wide > .panel { margin-bottom: 0; }
+.network .edge { stroke: var(--control); stroke-width: 1.2; }
+.network .edge.matched { stroke: var(--flag); stroke-width: 2.5; }
+.network .node { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5; }
+.network .node.on { fill: var(--ink); }
+.network a:hover .node { stroke: var(--accent); stroke-width: 3; }
+.network .node-name { font-size: 10px; fill: var(--ink-2); }
+.legend .edge-key { width: 18px; height: 0; border-top: 1.5px solid var(--control); border-radius: 0; vertical-align: middle; }
+.legend .edge-key.matched { border-top: 3px solid var(--flag); }
+.legend .dot { width: 13px; height: 13px; border-radius: 50%; vertical-align: -2px; }
+.group-why { margin: 0; }
+.groups-grid h3 { margin: 4px 0 8px; }
+/* members and links: a cell of chips or identifiers stays on one line, the table scrolls inside .tablewrap */
+.groups-grid td.patterns { white-space: nowrap; }
+.groups-grid td.patterns .chip { margin: 1px 3px 1px 0; }
+
+@media (max-width: 1000px) {
+  .groups-grid { grid-template-columns: 1fr; }
+  .level-row .level-export { margin-left: 0; }
+}
+/* phone: the patterns column goes, so score, level and status come sooner; the case page has the patterns */
+@media (max-width: 640px) {
+  .cases-table .col-patterns { display: none; }
+}

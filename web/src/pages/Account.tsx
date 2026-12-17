@@ -36,6 +36,11 @@ export function PasswordSignIn({ onSignedIn }: { onSignedIn: (me: Me) => void })
   const [refused, setRefused] = useState<string | null>(null);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    // checked here, not by a disabled button: a password manager fills the fields without the page hearing of it
+    if (!username.trim() || !password) {
+      setRefused("Enter your user name and your password.");
+      return;
+    }
     setBusy(true);
     setRefused(null);
     try {
@@ -48,8 +53,7 @@ export function PasswordSignIn({ onSignedIn }: { onSignedIn: (me: Me) => void })
     }
   };
   return (
-    <form className="account-form" aria-label="Sign in" onSubmit={(event) => void submit(event)}>
-
+    <form className="account-form" aria-label="Sign in" noValidate onSubmit={(event) => void submit(event)}>
       <label>
         User name
         <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={100} required autoFocus value={username} onChange={(event) => setUsername(event.target.value)} />
@@ -64,7 +68,7 @@ export function PasswordSignIn({ onSignedIn }: { onSignedIn: (me: Me) => void })
         </p>
       )}
       <div className="actions">
-        <button type="submit" className="primary" disabled={busy || !username.trim() || !password}>
+        <button type="submit" className="primary" disabled={busy}>
           {busy ? "Signing in..." : "Sign in"}
         </button>
       </div>
@@ -116,7 +120,7 @@ export function ChangePassword({ forced = false, onChanged }: { forced?: boolean
         New password, again
         <input name="new-password-again" type="password" autoComplete="new-password" maxLength={200} required value={again} onChange={(event) => setAgain(event.target.value)} />
       </label>
-      {problem && <p className="small muted">{problem}</p>}
+      {problem && <p className="small muted" role="status">{problem}</p>}
       {error && <ErrorBox error={error} />}
       {done && (
         <p role="status" className="small">

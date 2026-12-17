@@ -70,6 +70,12 @@ export const setCsrfToken = (token: string | null) => {
 };
 /** Fired when the API answers 401 outside the sign-in routes: the session has ended and the app shows the sign-in page. */
 export const SIGNED_OUT_EVENT = "arai:signed-out";
+/** Fired after a note or decision is saved, so a count kept outside the page (the sidebar's) is asked again. */
+export const CASES_CHANGED_EVENT = "arai:cases-changed";
+const casesChanged = <T>(result: T): T => {
+  window.dispatchEvent(new Event(CASES_CHANGED_EVENT));
+  return result;
+};
 
 async function request<T>(path: string, init?: RequestInit, query?: Query): Promise<T> {
   const params = new URLSearchParams();
@@ -189,7 +195,7 @@ export const api = {
   customerCase: (runId: string, customerId: string) =>
     request<Case>(`/runs/${encodeURIComponent(runId)}/customers/${encodeURIComponent(customerId)}`),
   appendReview: (runId: string, customerId: string, body: S["ReviewRequest"]) =>
-    request<Review>(`/runs/${encodeURIComponent(runId)}/customers/${encodeURIComponent(customerId)}/reviews`, json(body)),
+    request<Review>(`/runs/${encodeURIComponent(runId)}/customers/${encodeURIComponent(customerId)}/reviews`, json(body)).then(casesChanged),
   styles: (runId: string, state: string, cursor?: string | null) =>
     request<Page<Style>>(`/runs/${encodeURIComponent(runId)}/styles`, undefined, { state, cursor, limit: 100 }),
   style: (runId: string, styleId: string) =>
@@ -204,7 +210,7 @@ export const api = {
   decisions: (runId: string, cursor?: string | null) =>
     request<Page<Review>>(`/runs/${encodeURIComponent(runId)}/decisions`, undefined, { cursor, limit: 50 }),
   bulkReviews: (runId: string, body: S["BulkReviewRequest"]) =>
-    request<BulkReviewResult>(`/runs/${encodeURIComponent(runId)}/customers/bulk-reviews`, json(body)),
+    request<BulkReviewResult>(`/runs/${encodeURIComponent(runId)}/customers/bulk-reviews`, json(body)).then(casesChanged),
   notifications: () => request<NotificationList>("/notifications"),
   notificationsSeen: () => request<null>("/notifications/seen", { method: "POST" }),
   // people and access (contract 2.0.0, AM-71; admin only)

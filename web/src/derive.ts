@@ -1,6 +1,6 @@
 // Rules the UI applies itself, each in one place (frontend data plan, section 4). Every rule reads fields the API serves
 // and mirrors a server rule where one exists. Nothing here changes a score, a rank or a selection.
-import type { Customer, Dataset, ExperimentSummary, GateOutcome, Run, Style, Tier, WorkflowState } from "./api";
+import type { Customer, Dataset, ExperimentSummary, GateOutcome, Notification, Run, Style, Tier, WorkflowState } from "./api";
 import { ist, shortId } from "./components/ui";
 
 /** The dataset as the run strip names it: world and purpose. */
@@ -77,21 +77,21 @@ export function caseId(customerId: string, cutoff: string | null | undefined): s
 
 export const TIER_LABEL: Record<Tier, string> = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
 export const TIER_HELP =
-  "Anchored to the queue, not to fixed bands: a customer selected for review is Critical as a member of a detected ring and High otherwise; Medium scores 90 or above and is not selected; Low is every other ranked customer.";
+  "Anchored to the queue, not to fixed bands: a customer selected for review is Critical as a member of a detected coordinated group and High otherwise; Medium scores 90 or above and is not selected; Low is every other ranked customer.";
 export const GATE_LABEL: Record<GateOutcome, string> = { ESCALATE: "Escalate", HOLD: "Hold", WARNING: "Warning", LOW: "Low" };
 export const GATE_HELP =
-  "A stated presentation rule over the run's results, not a model output. Escalate: selected and in a ring or with the wardrobing indicator elevated. Hold: selected otherwise. Warning: not selected but Medium or at or above the heavy-returner cutoff. Low: the rest.";
+  "A stated presentation rule over the run's results, not a model output. Escalate: selected and in a coordinated group or with the wardrobing indicator elevated. Hold: selected otherwise. Warning: not selected but Medium or at or above the heavy-returner cutoff. Low: the rest.";
 
 /** What each next step asks of the reader, in a sentence (AM-80): why a High case can read Hold. */
 export const GATE_MEANING: Record<GateOutcome, string> = {
-  ESCALATE: "Selected for review, and in a ring pattern or with the wardrobing indicator elevated: read it first and consider the investigation team.",
-  HOLD: "Selected for review on the customer's own returns, with no ring pattern and no elevated wardrobing indicator: read the evidence before any further step.",
+  ESCALATE: "Selected for review, and in a coordinated-group pattern or with the wardrobing indicator elevated: read it first and consider the investigation team.",
+  HOLD: "Selected for review on the customer's own returns, with no coordinated-group pattern and no elevated wardrobing indicator: read the evidence before any further step.",
   WARNING: "Not selected for review, but close to the cut or a heavy returner: nothing to do now, worth a look if it comes back.",
   LOW: "Not selected for review.",
 };
 
 export const STATE_LABEL: Record<WorkflowState, string> = {
-  new: "Open",
+  new: "Not started",
   in_review: "In Review",
   escalated: "Escalated",
   closed: "Closed",
@@ -107,7 +107,7 @@ export const OUTCOME_LABEL: Record<NonNullable<Customer["workflow"]["outcome"]>,
 /** The style verdict: five labels, mixed_or_uncertain kept apart (decision D8). */
 export const VERDICT: Record<Style["state"], { label: string; owner: string; sentence: string }> = {
   quality: { label: "Quality issue", owner: "Merchandising", sentence: "An unusual product: many returns name a quality reason." },
-  targeting: { label: "Abuse target", owner: "Returns policy", sentence: "An ordinary product returned by an unusual set of buyers: linked accounts claim on it within days of each other." },
+  targeting: { label: "Customer-driven", owner: "Returns policy", sentence: "An ordinary product returned by an unusual set of buyers: linked accounts claim on it within days of each other." },
   mixed_or_uncertain: { label: "Mixed / uncertain", owner: "Merchandising and returns policy", sentence: "Elevated on both counts; read the evidence before deciding whose problem it is." },
   no_elevated_signal: { label: "Normal", owner: "No action", sentence: "Enough sales to judge, and neither signal fires." },
   insufficient_support: { label: "Not enough data", owner: "No action", sentence: "Fewer than 20 mature sale lines: the estimate leans on the category." },
@@ -202,7 +202,7 @@ export function caseSummary(data: CaseLike): string {
     `Refunds paid ${money(c.refunded_inr)}, of which ${money(c.claim_refunded_inr)} on transaction claims (withdrawn and rejected requests carry none)`,
     `Primary signals: ${c.primary_signals.length ? c.primary_signals.map((s) => s.label).join("; ") : "none"}`,
     c.absent_signals?.length ? `Not observed: ${notObserved(c)}` : "",
-    `Linked accounts: ${data.community ? `${data.community.kind} of ${data.community.size} (${data.community.id})` : "none"}`,
+    `Linked accounts: ${data.community ? `${data.community.kind === "ring" ? "coordinated group" : "household"} of ${data.community.size} (${data.community.id})` : "none"}`,
     `Wardrobing indicator: ${words(data.wardrobing.status)}`,
     `Analyst rules that would have fired: ${data.rules_fired.filter((r) => r.fired).map((r) => r.label).join("; ") || "none"}`,
     "",
@@ -282,6 +282,20 @@ export function snapshotChoices<T extends Pick<Run, "run_id" | "status" | "cutof
   return choices.sort(
     (a, b) => a.run.world_id.localeCompare(b.run.world_id) || new Date(b.run.cutoff).getTime() - new Date(a.run.cutoff).getTime(),
   );
+}
+
+/** A notification as the bell lists it. One about a case is led by the case's identifier (the customer in the run's
+ *  dataset) and keeps the server's sentence, which names who acted. One about a scored run is written from the run
+ *  itself, in the words of the run strip (source, data as of); when the run is not among those loaded, the server's
+ *  sentence stands. */
+export function notificationLine(
+  item: Pick<Notification, "kind" | "run_id" | "customer_id" | "text">,
+  runs: Pick<Run, "run_id" | "cutoff" | "world_id">[],
+): { caseId: string | null; text: string } {
+  const run = runs.find((candidate) => candidate.run_id === item.run_id);
+  if (item.customer_id) return { caseId: caseId(item.customer_id, run?.cutoff), text: item.text };
+  if (item.kind === "run_scored" && run) return { caseId: null, text: `Data scored: source ${run.world_id}, data as of ${snapshotDate(run.cutoff)}` };
+  return { caseId: null, text: item.text };
 }
 
 // ---------------------------------------------------------------- dashboard periods (contract 3.1.0)

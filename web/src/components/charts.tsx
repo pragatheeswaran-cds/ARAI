@@ -3,7 +3,11 @@
 import type { ReactNode } from "react";
 
 export const SLATE = ["#374151", "#6b7280", "#9ca3af", "#d1d5db", "#e5e7eb"];
-export const BLUE = ["#1d5fd0", "#4a90f0", "#9cc5fb", "#c9d6e6", "#e2e8f0"];
+export const BLUE = ["#1b4fb5", "#4a90f0", "#9cc5fb", "#c9d6e6", "#e2e8f0"]; // the first is the workspace's accent
+/** The colour of a dashed comparison line (previous period, category average): readable on the chart surface. */
+export const REFERENCE = "#6b7280";
+/** A dashed line given the pale third slate (2.5:1 on the surface) is drawn in the reference colour instead. */
+const lineColor = (s: Series) => (s.dashed && s.color === SLATE[2] ? REFERENCE : s.color);
 
 type Point = { x: string; y: number };
 export type Series = { name: string; color: string; dashed?: boolean; points: Point[] };
@@ -34,11 +38,13 @@ export function LineChart({ series, format, label }: { series: Series[]; format:
       <div className="legend">
         {series.map((s) => (
           <span key={s.name}>
-            <i style={{ background: s.color, opacity: s.dashed ? 0.6 : 1 }} />
+            <i style={s.dashed ? { background: `repeating-linear-gradient(90deg, ${lineColor(s)} 0 3px, transparent 3px 5px)`, height: 3, borderRadius: 0, verticalAlign: "middle" } : { background: s.color }} />
             {s.name}
           </span>
         ))}
       </div>
+      {/* on a narrow screen the chart keeps a readable width and scrolls sideways (styles.css, .plot-scroll) */}
+      <div className="plot-scroll">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="curve">
         {ticks.map((tick) => (
           <g key={tick}>
@@ -50,7 +56,7 @@ export function LineChart({ series, format, label }: { series: Series[]; format:
         ))}
         {labels.map((point, index) =>
           index % step === 0 ? (
-            <text key={point.x + index} x={x(index)} y={H - 8} textAnchor="middle" fontSize="11" fill="#6b7280">
+            <text key={point.x + index} x={x(index)} y={H - 8} textAnchor={index === labels.length - 1 ? "end" : "middle"} fontSize="11" fill="#6b7280">
               {point.x}
             </text>
           ) : null,
@@ -59,13 +65,14 @@ export function LineChart({ series, format, label }: { series: Series[]; format:
           <polyline
             key={s.name}
             fill="none"
-            stroke={s.color}
+            stroke={lineColor(s)}
             strokeWidth={s.dashed ? 1.5 : 2}
             strokeDasharray={s.dashed ? "5 4" : undefined}
             points={s.points.map((p, index) => `${x(index).toFixed(1)},${y(p.y).toFixed(1)}`).join(" ")}
           />
         ))}
       </svg>
+      </div>
     </figure>
   );
 }

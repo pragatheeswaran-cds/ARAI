@@ -1,0 +1,40 @@
+/* People & access, Audit Log and Profile. Imported by src/pages/People.tsx and src/pages/Workspace.tsx. */
+.people-page .tile .meter { margin-top: 2px; }
+.people-page .panel-head .actions { margin: 0 0 12px; }
+.people-page td .badge { margin: 0 4px 4px 0; }
+.people-page form.confirm { margin-bottom: 4px; }
+/* the action buttons do not wrap, so the other columns must not be squeezed to mid-word breaks: whole words, and the table scrolls */
+.people-page .tablewrap td { overflow-wrap: normal; }
+/* a row is one line where it can be: dates, sign-in and the one action button do not wrap, and the table scrolls if it must */
+.people-page table.people td { white-space: nowrap; }
+.people-page table.people td:first-child small, .people-page table.people td .role small { white-space: normal; }
+/* the status cell may stack its marks ("active", "must choose a password"): on one line they push the table past 1366 */
+.people-page table.people td:nth-child(4) { white-space: normal; }
+.people-page table.people td .role { display: inline-block; vertical-align: top; }
+.people-page .confirm.manage { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin: 14px 0 0; background: var(--soft); }
+.people-page .confirm.manage p { margin: 0 0 10px; }
+.people-page .confirm.manage .actions { margin: 0; }
+.people-page form.confirm label .muted, .people-page form.confirm legend .info { font-weight: 400; }
+
+/* the sign-in log as a timeline: a refusal stands out in the flag colour and says so in a badge */
+.signin-log { margin: 8px 5px 12px; }
+.signin-log .event { margin-bottom: 14px; }
+.signin-log .event-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.signin-log .event-detail { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.signin-log .event.refused::before { border-color: var(--flag); background: var(--flag); }
+.signin-log .event.refused .event-detail { color: var(--flag-ink); font-weight: 600; }
+.signin-log .event.quiet::before { border-color: var(--control); }
+
+/* audit log */
+.audit-filters { margin-bottom: 14px; align-items: end; }
+.audit-filters > .rowline { flex: 1 1 260px; }
+.audit-filters input[type="search"] { width: 200px; max-width: 100%; }
+.audit-log td.nowrap small { white-space: nowrap; }
+p.more { margin: 12px 0 0; }
+.audit-filters .tab-count { margin-left: 6px; }
+button.chip[aria-pressed="true"] .tab-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.audit-log td.note { white-space: normal; min-width: 220px; }
+
+/* profile */
+.profile .chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.profile .chips .chip, .profile .chips .badge { margin: 0; }
