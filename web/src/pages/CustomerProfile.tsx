@@ -5,8 +5,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, type Case, type Customer } from "../api";
 import { useWorkspace } from "../App";
 import { BLUE, Donut, HBars, LineChart, SLATE } from "../components/charts";
-import { Chips, StateBadge, TierBadge } from "../components/CustomerTable";
-import { Callout, LoadState, PageTitle, Panel, Row, Stat, ist, label, number, percent, rupees, useLoad } from "../components/ui";
+import { Chips, SCORE_HELP, StateBadge, TierBadge } from "../components/CustomerTable";
+import { LoadState, PageTitle, Panel, Row, Stat, ist, label, number, percent, rupees, useLoad } from "../components/ui";
 import { caseId, hasCase, rawRate } from "../derive";
 
 type Event = Case["timeline"][number];
@@ -74,29 +74,36 @@ export function CustomerProfile() {
       </Link>
       <PageTitle
         title="Customer Intelligence"
+        help="Observed evidence for a human reviewer; it is not a finding of misconduct."
         crumbs={
           <>
             <Link to={`/runs/${runId}/profiles`}>Customers</Link> / {customerId}
           </>
         }
       >
-        Customer behaviour, return trends and risk indicators for {customerId} in this snapshot. Observed evidence for a human reviewer; it is not a
-        finding of misconduct.
+        Behaviour, return trends and risk indicators for {customerId}.
       </PageTitle>
       <LoadState state={state} />
       {data && c && (
         <>
           <div className="grid">
-            <Panel title="Customer">
+            <Panel
+              title="Customer"
+              help={
+                c.contact.email === null && c.contact.phone === null && c.contact.region === null
+                  ? "This dataset was written before region, email and phone were part of the data, so none is shown."
+                  : undefined
+              }
+            >
               <Row name="Customer ID">{c.customer_id}</Row>
-              <Row name="Email">{c.contact.email ?? "not in this snapshot"}</Row>
-              <Row name="Phone">{c.contact.phone ?? "not in this snapshot"}</Row>
-              <Row name="Region">{c.contact.region ? label(c.contact.region) : "not in this snapshot"}</Row>
-              <Row name="Case" note="the review of this customer in this snapshot">
+              <Row name="Email">{c.contact.email ?? "not in this dataset"}</Row>
+              <Row name="Phone">{c.contact.phone ?? "not in this dataset"}</Row>
+              <Row name="Region">{c.contact.region ? label(c.contact.region) : "not in this dataset"}</Row>
+              <Row name="Case" help="The review of this customer in this dataset.">
                 {hasCase(c) ? (
                   <Link to={`/runs/${runId}/customers/${c.customer_id}`}>{caseId(c.customer_id, data.cutoff)}</Link>
                 ) : (
-                  <span className="muted">None: not in this snapshot's review queue</span>
+                  <span className="muted">None: not in this dataset's review queue</span>
                 )}
               </Row>
               <Row name="Status">
@@ -106,13 +113,12 @@ export function CustomerProfile() {
                 <Chips signals={c.primary_signals} />
               </Row>
             </Panel>
-            <Panel title="Risk Score">
+            <Panel title="Risk Score" help={SCORE_HELP}>
               <div className="value">
                 {c.risk_score === null ? "n/a" : `${c.risk_score.toFixed(0)} / 100`} <TierBadge tier={c.tier} />
               </div>
               <p className="small muted">
-                {c.rank ? `Rank ${number(c.rank)} of ${number(run?.eligible_count ?? 0)} ranked customers.` : "Not ranked: fewer than three mature sale lines."} A
-                percentile against the training scores, not a probability.
+                {c.rank ? `Rank ${number(c.rank)} of ${number(run?.eligible_count ?? 0)} ranked customers.` : "Not ranked: fewer than three mature sale lines."}
               </p>
               <Link className="button primary" to={`/runs/${runId}/customers/${c.customer_id}`}>
                 Open the investigation
@@ -120,11 +126,11 @@ export function CustomerProfile() {
             </Panel>
           </div>
           <div className="stats five">
-            <Stat name="Total Orders" value={number(purchases.length)} note="order lines in the snapshot" />
+            <Stat name="Total Orders" value={number(purchases.length)} help="Order lines in the dataset." />
             <Stat name="Total Returns" value={number(returns.length)} note={purchases.length ? `${percent(returns.length / purchases.length, 0)} of order lines` : "no order line"} />
-            <Stat name="Refund Amount" value={c.refunded_inr === null || c.refunded_inr === undefined ? "n/a" : rupees(c.refunded_inr)} note="paid on refunded return lines" />
-            <Stat name="Avg. Return Latency" value={latency === null ? "n/a" : `${latency.toFixed(1)} days`} note="after delivery, over timed requests" />
-            <Stat name="Last Return" value={lastReturn ? ist(lastReturn + "T12:00:00Z", false) : "none"} note="date of the latest request" />
+            <Stat name="Refund Amount" value={c.refunded_inr === null || c.refunded_inr === undefined ? "n/a" : rupees(c.refunded_inr)} help="Paid on refunded return lines." />
+            <Stat name="Avg. Return Latency" value={latency === null ? "n/a" : `${latency.toFixed(1)} days`} help="Days after delivery, over the requests that carry a day in the return window." />
+            <Stat name="Last Return" value={lastReturn ? ist(lastReturn + "T12:00:00Z", false) : "none"} />
           </div>
           <div className="three">
             <Panel title="Return Trends">
@@ -149,7 +155,7 @@ export function CustomerProfile() {
                   ]}
                 />
               ) : (
-                <p className="muted">No return request with a reason code in this snapshot.</p>
+                <p className="muted">No return request with a reason code in this dataset.</p>
               )}
             </Panel>
             <Panel title="Peer Comparison">
@@ -159,14 +165,13 @@ export function CustomerProfile() {
               <Row name="Units returned" note={expected ? `against ${expected.expected_units.toFixed(1)} expected for this basket` : "no basket expectation for this customer"}>
                 {c.support_counts.mature_requested_units} of {c.support_counts.mature_purchased_units}
               </Row>
-              <Row name="Heavy-returner line" note="the 90th percentile of return rates in this run">
+              <Row name="Heavy-returner line" help="The 90th percentile of return rates in this run.">
                 {percent(run?.heavy_returner_cutoff, 0)}
               </Row>
             </Panel>
           </div>
           <div className="three">
-            <Panel title="Product Concentration">
-              <p className="small muted">Categories by this customer's return requests</p>
+            <Panel title="Product Concentration" help="Categories by share of this customer's return requests.">
               {categories.length ? (
                 <HBars bars={categories.slice(0, 6).map(([name, value]) => ({ name, value: value / returns.length }))} format={(value) => percent(value, 0)} max={1} />
               ) : (
@@ -176,12 +181,12 @@ export function CustomerProfile() {
             <Panel title="Linked Accounts">
               <Row name="Accounts sharing identifiers">{number(data.neighbors.length)}</Row>
               {shared.map(([type, value]) => (
-                <Row key={type} name={`Share a ${type}`} note="accounts, among the links above">
+                <Row key={type} name={`Share a ${type}`}>
                   {number(value)}
                 </Row>
               ))}
               {c.community && (
-                <Row name="Group" note="membership is evidence, not guilt">
+                <Row name="Group" help="Membership is evidence, not guilt.">
                   {c.community.kind} of {c.community.size}
                 </Row>
               )}
@@ -201,12 +206,7 @@ export function CustomerProfile() {
               )}
             </Panel>
           </div>
-          <Callout>
-            {c.contact.email === null && c.contact.phone === null && c.contact.region === null
-              ? "This snapshot was written before region, email and phone were part of the data, so none is shown. "
-              : "Email and phone are synthetic: every address is at example.com and no number belongs to a real subscriber. "}
-            Return history, the behaviour evidence and the notes are on the <Link to={`/runs/${runId}/customers/${c.customer_id}`}>investigation page</Link>.
-          </Callout>
+
         </>
       )}
     </>
@@ -223,7 +223,9 @@ export function CustomerSearch() {
   const items: Customer[] = found.data?.items ?? [];
   return (
     <>
-      <PageTitle title="Customers">Find a customer of this run and open its profile. Without a search, the customers selected for review are listed.</PageTitle>
+      <PageTitle title="Customers" help="Without a search, the customers selected for review are listed.">
+        Find a customer and open its profile.
+      </PageTitle>
       <Panel>
         <form
           className="filters"

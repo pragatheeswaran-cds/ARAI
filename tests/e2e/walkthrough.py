@@ -25,7 +25,7 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
 DEMO_WORLD = sys.argv[2] if len(sys.argv) > 2 else "W5401"          # the demonstration world of the current experiment
 OUT = Path(__file__).resolve().parents[2] / "reports" / "ui" / datetime.now().astimezone().date().isoformat()
 OUT.mkdir(parents=True, exist_ok=True)
-TRUTH_WORDS = ("y_abuse", "abused returns in the simulation", "really abusers", "deceptive", "temporary use return", "persona")
+TRUTH_WORDS = ("y_abuse", "labelled as abusing returns", "really abusers", "deceptive", "temporary use return", "persona")
 results, console_errors, failed_requests = [], [], []
 
 
@@ -35,7 +35,10 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 
 def main_text(page) -> str:
-    return page.locator("main").inner_text()
+    """What the page says: its visible text, and the help it keeps behind the "i" buttons (their accessible names)."""
+    main = page.locator("main")
+    help_text = main.locator("button.info").evaluate_all("buttons => buttons.map(b => b.getAttribute('aria-label') || '')")
+    return main.inner_text() + "\n" + "\n".join(help_text)
 
 
 def settle(page) -> None:
@@ -96,7 +99,6 @@ with sync_playwright() as pw:
     check("overview shows eligible, selected and excluded counts", all(w in text for w in ("Eligible customers", "Selected for review", "Insufficient history")))
     check("overview compares model and rule with neutral wording", "Selected by the model, not by the return-rate rule" in text and "caught" not in text.lower())
     check("header carries the snapshot cutoff", "Cutoff" in page.locator("header").inner_text())
-    check("synthetic data is labelled on every page", "SYNTHETIC DATA ONLY" in page.locator(".strip").inner_text())
     check("no truth on the overview", not any(w in text.lower() for w in TRUTH_WORDS))
     shot(page, "01-overview")
 
@@ -116,7 +118,7 @@ with sync_playwright() as pw:
     check("every scored run offers its results", page.get_by_role("link", name="View results").count() >= 1)
     sign_in_as(page, "Ravi")                               # Ravi reviews and approves; he cannot register or score
     check("a reviewer sees no registration or scoring control",
-          "Registering and scoring snapshots need the admin role" in main_text(page)
+          "Registering and scoring datasets need the admin role" in main_text(page)
           and page.get_by_role("button", name="Score with the active bundle").count() == 0)
 
     # ---- customer queue, by keyboard: the workspace's queue is the newest run of the latest snapshot (AM-68)
@@ -237,7 +239,7 @@ with sync_playwright() as pw:
     settle(page)
     text = main_text(page)
     check("the overview compares the queue with the previous snapshot of the same world",
-          "Since the previous snapshot of W5401 (09 Aug 2026)" in text and "Also in the previous queue" in text and "New to the queue" in text)
+          "Since the previous dataset (09 Aug 2026)" in text and "Also in the previous queue" in text and "New to the queue" in text)
     shot(page, "15-overview-history")
     queue_href = page.get_by_role("link", name="Risk Queue", exact=True).get_attribute("href")
     page.goto(BASE + queue_href + "?history=decided_before")
@@ -245,20 +247,20 @@ with sync_playwright() as pw:
     text = main_text(page)
     check("the history filter finds the customers decided on an earlier snapshot",
           "W5401-C08645" in text and "W5401-C07084" in text and "earlier: confirmed" in text and "earlier: cleared" in text
-          and page.locator('main [title*="confirmed after escalation on the 09 Aug 2026 snapshot by Ravi"]').count() >= 1
-          and page.locator('main [title*="cleared on the 09 Aug 2026 snapshot by Meera"]').count() >= 1, text[:120])
+          and page.locator('main [title*="confirmed after escalation on the 09 Aug 2026 dataset by Ravi"]').count() >= 1
+          and page.locator('main [title*="cleared on the 09 Aug 2026 dataset by Meera"]').count() >= 1, text[:120])
     shot(page, "16-queue-history")
     page.goto(BASE + queue_href + "/W5401-C08645?tab=history")
     settle(page)
     text = main_text(page)
     check("a case decided last month comes back as this month's own case, with the decision shown on it",
-          "Confirmed after escalation on the 09 Aug 2026 snapshot by Ravi" in text and "this snapshot's review starts on" in text)
+          "Confirmed after escalation on the 09 Aug 2026 dataset by Ravi" in text and "this dataset's review starts on" in text)
     check("the history tab shows the customer in every snapshot of the world",
-          all(d in text for d in ("09 Jul 2026", "09 Aug 2026", "09 Sept 2026")) and "History across snapshots" in text and "Closed" in text)
+          all(d in text for d in ("09 Jul 2026", "09 Aug 2026", "09 Sept 2026")) and "Customer history" in text and "Closed" in text)
     shot(page, "17-case-history")
     page.get_by_role("tab", name="notes (3)").click()
     settle(page)
-    check("notes follow the customer and say which snapshot they were written on", "written on the 09 Aug 2026 snapshot" in main_text(page))
+    check("notes follow the customer and say which snapshot they were written on", "written on the 09 Aug 2026 dataset" in main_text(page))
     page.get_by_role("tab", name="history").click()
     settle(page)
     page.get_by_role("link", name="open this case there").nth(1).click()
@@ -311,11 +313,11 @@ with sync_playwright() as pw:
           and "per-account action rate x0.5" in text and "per-account action rate x2" in text)
     check("the scorecard shows every gate group of the experiment",
           all(heading in text for heading in ("Heavy returners reviewed", "Household members reviewed", "Repeat genuine claimants reviewed")))
-    check("truth is hidden until asked for", "Reveal simulated truth" in text and "abused returns in the simulation" not in text)
+    check("truth is hidden until asked for", "Reveal benchmark labels" in text and "labelled as abusing returns" not in text)
     check("evaluation draws the hero curves with the budget marker and the run manifest",
-          "Abusers caught against alerts used" in text and "Run manifest" in text and ("alerts used (queue size k)" in text or "not on the demonstration world" in text))
+          "Abusers caught against alerts used" in text and "Run manifest" in text and ("alerts used (queue size k)" in text or "not on the benchmark dataset" in text))
     shot(page, "10-evaluation")
-    page.get_by_role("button", name="Reveal simulated truth").click()
+    page.get_by_role("button", name="Reveal benchmark labels").click()
     page.wait_for_function("document.querySelector('main').innerText.includes('abused returns in the simulation')", timeout=90000)
     text = main_text(page)
     check("truth reveal is labelled as simulation and compares both rankings", "Selected by the model in the current run, and really abusers" in text)

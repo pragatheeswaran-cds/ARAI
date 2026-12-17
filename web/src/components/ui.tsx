@@ -98,9 +98,50 @@ export function ModelDetailToggle() {
 }
 
 // ---------------------------------------------------------------- building blocks
+/** An "i" beside a title, a figure or a row: what would otherwise be a sentence on the page. The text shows on hover,
+ *  on keyboard focus and on a tap; it is the button's accessible name, so a screen reader reads it in place. The bubble is
+ *  placed against the viewport, so a card that clips its content does not clip it. */
+export function Info({ text }: { text: string }) {
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const show = () => {
+    const box = button.current?.getBoundingClientRect();
+    if (box) setAt({ left: Math.max(8, Math.min(box.left - 8, window.innerWidth - 352)), top: box.bottom + 6 });
+  };
+  const hide = () => setAt(null);
+  useEffect(() => {
+    if (!at) return;
+    window.addEventListener("scroll", hide, true); // the bubble is fixed: it would stay behind as the page moves
+    return () => window.removeEventListener("scroll", hide, true);
+  }, [at]);
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="info"
+        aria-label={text}
+        onMouseEnter={show}
+        onMouseLeave={hide}
+        onFocus={show}
+        onBlur={hide}
+        onClick={show}
+        onKeyDown={(event) => event.key === "Escape" && hide()}
+      >
+        i
+      </button>
+      {at && (
+        <span className="info-tip" style={at} aria-hidden="true">
+          {text}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** The head of a page: where it sits (`crumbs`, on a page reached from a list), its name, a sentence about it, and
  *  what can be done with the whole page (`actions`, at the right). */
-export function PageTitle({ title, children, crumbs, actions }: { title: string; children?: ReactNode; crumbs?: ReactNode; actions?: ReactNode }) {
+export function PageTitle({ title, children, crumbs, actions, help }: { title: string; children?: ReactNode; crumbs?: ReactNode; actions?: ReactNode; help?: string }) {
   useEffect(() => {
     document.title = `${title} - ARAI`; // each screen names itself in the tab and in a screen reader's page list
     return () => {
@@ -115,7 +156,10 @@ export function PageTitle({ title, children, crumbs, actions }: { title: string;
             {crumbs}
           </nav>
         )}
-        <h1>{title}</h1>
+        <div className="titled">
+          <h1>{title}</h1>
+          {help && <Info text={help} />}
+        </div>
         {children && <p className="muted">{children}</p>}
       </div>
       {actions && <div className="heading-actions">{actions}</div>}
@@ -123,17 +167,18 @@ export function PageTitle({ title, children, crumbs, actions }: { title: string;
   );
 }
 
-export type Kpi = { name: string; value: ReactNode; note?: ReactNode; title?: string };
+export type Kpi = { name: string; value: ReactNode; note?: ReactNode; help?: string };
 /** A strip of headline figures in one card, at the top of a page or a tab. `caption` names the strip for a screen reader. */
 export function Kpis({ caption, items }: { caption: string; items: Kpi[] }) {
   return (
     <section className="kpis" aria-label={caption}>
       {items.map((item) => (
         <div className="kpi" key={item.name}>
-          <div className="kpi-name">{item.name}</div>
-          <div className="kpi-value" title={item.title}>
-            {item.value}
+          <div className="kpi-name">
+            {item.name}
+            {item.help && <Info text={item.help} />}
           </div>
+          <div className="kpi-value">{item.value}</div>
           {item.note && <small>{item.note}</small>}
         </div>
       ))}
@@ -141,10 +186,13 @@ export function Kpis({ caption, items }: { caption: string; items: Kpi[] }) {
   );
 }
 
-export function Stat({ name, value, note }: { name: string; value: ReactNode; note?: ReactNode }) {
+export function Stat({ name, value, note, help }: { name: string; value: ReactNode; note?: ReactNode; help?: string }) {
   return (
     <div className="stat">
-      <div className="small">{name}</div>
+      <div className="small">
+        {name}
+        {help && <Info text={help} />}
+      </div>
       <div className="value">{value}</div>
       {note && <small className="muted">{note}</small>}
     </div>
@@ -181,12 +229,17 @@ export function CopyId({ id, showId = true }: { id: string; showId?: boolean }) 
   );
 }
 
-export function Panel({ title, children, aside }: { title?: string; children: ReactNode; aside?: ReactNode }) {
+export function Panel({ title, children, aside, help }: { title?: string; children: ReactNode; aside?: ReactNode; help?: string }) {
   return (
     <section className="panel">
       {(title || aside) && (
         <div className="panel-head">
-          {title && <h2>{title}</h2>}
+          {title && (
+            <div className="titled">
+              <h2>{title}</h2>
+              {help && <Info text={help} />}
+            </div>
+          )}
           {aside}
         </div>
       )}
@@ -199,11 +252,12 @@ export function Callout({ children }: { children: ReactNode }) {
   return <div className="callout">{children}</div>;
 }
 
-export function Row({ name, note, children }: { name: ReactNode; note?: ReactNode; children: ReactNode }) {
+export function Row({ name, note, children, help }: { name: ReactNode; note?: ReactNode; children: ReactNode; help?: string }) {
   return (
     <div className="signal">
       <span>
         {name}
+        {help && <Info text={help} />}
         {note && <small>{note}</small>}
       </span>
       <strong>{children}</strong>

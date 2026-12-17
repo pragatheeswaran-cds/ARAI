@@ -82,15 +82,13 @@ function ReturnsArt() {
   );
 }
 
+
 /** The frame of the pages shown before the workspace (sign in, choose your password): the synthetic-data strip, a panel
  *  that says what ARAI is, and the form in a card. */
 export function SignInFrame({ children }: { children: ReactNode }) {
   return (
     <div className="signin-screen">
-      <div className="strip">
-        SYNTHETIC DATA ONLY / Simulated customers and returns / No real person
-        or production accuracy claim
-      </div>
+
       <div className="signin-page">
         <section className="signin-hero" aria-label="About ARAI">
           <div>
@@ -100,12 +98,6 @@ export function SignInFrame({ children }: { children: ReactNode }) {
           <ReturnsArt />
           <ul className="signin-points">
             <li>Return behaviour ranked into a review queue</li>
-            <li>
-              Evidence for a human reviewer, never a finding of misconduct
-            </li>
-            <li>
-              Every note and decision recorded under the person who made it
-            </li>
           </ul>
         </section>
         <div className="signin-panel">

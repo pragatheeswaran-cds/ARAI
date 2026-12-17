@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { allPages, api, type CommunityGroup, type Review } from "../api";
 import { useSession, useWorkspace } from "../App";
 import { CustomerTable, TierBadge } from "../components/CustomerTable";
-import { Badge, Callout, Kpis, LoadState, PageTitle, Panel, Row, ist, label, number, percent, useLoad } from "../components/ui";
+import { Badge, Kpis, LoadState, PageTitle, Panel, Row, ist, label, number, percent, useLoad } from "../components/ui";
 import { caseId, snapshotDate } from "../derive";
 import { ChangePassword } from "./Account";
 
@@ -15,21 +15,21 @@ export function Investigations() {
   const mine = useLoad(() => allPages((cursor) => api.customers(runId, { review_only: false, mine: true }, cursor, 100), 5), [runId]);
   return (
     <>
-      <PageTitle title="Investigations">The cases you opened in this snapshot that are still in review or escalated.</PageTitle>
+      <PageTitle title="Investigations">Cases you opened that are still in review or escalated.</PageTitle>
       {mine.data && mine.data.length > 0 && (
         <Kpis
           caption="Your open investigations"
           items={[
-            { name: "Open investigations", value: number(mine.data.length), note: "cases you opened that are not decided yet" },
-            { name: "In review", value: number(mine.data.filter((c) => c.workflow.state === "in_review").length), note: "yours to clear or escalate" },
-            { name: "Escalated", value: number(mine.data.filter((c) => c.workflow.state === "escalated").length), note: "with the investigation team; a lead closes them" },
-            { name: "Snapshot", value: run ? snapshotDate(run.cutoff) : "n/a", note: run ? `world ${run.world_id}` : undefined },
+            { name: "Open investigations", value: number(mine.data.length), help: "Cases you opened that are not decided yet." },
+            { name: "In review", value: number(mine.data.filter((c) => c.workflow.state === "in_review").length), help: "Yours to clear or escalate." },
+            { name: "Escalated", value: number(mine.data.filter((c) => c.workflow.state === "escalated").length), help: "With the investigation team; a lead closes them." },
+            { name: "Data as of", value: run ? snapshotDate(run.cutoff) : "n/a" },
           ]}
         />
       )}
       <Panel>
         <LoadState state={mine} empty={!!mine.data && mine.data.length === 0}>
-          You have no open case in this snapshot. Open one from the <Link to={`/runs/${runId}/customers`}>Risk Queue</Link>.
+          You have no open case in this dataset. Open one from the <Link to={`/runs/${runId}/customers`}>Risk Queue</Link>.
         </LoadState>
         {mine.data && mine.data.length > 0 && <CustomerTable runId={runId} customers={mine.data} fallback={fallback} run={run} />}
       </Panel>
@@ -92,9 +92,11 @@ export function NetworkGraph() {
   const chosen = items.find((g) => g.id === params.get("group")) ?? items[0] ?? null;
   return (
     <>
-      <PageTitle title="Network Graph">
-        Groups of accounts that share two or more of an address, a device, a payment method and, where the data carries them, a phone
-        number or a mailbox. Membership is evidence for a reviewer, not guilt, and no score reads the phone or the mailbox.
+      <PageTitle
+        title="Network Graph"
+        help="Groups of accounts that share two or more of an address, a device, a payment method and, where the data carries them, a phone number or a mailbox. Membership is evidence for a reviewer, not guilt, and no score reads the phone or the mailbox."
+      >
+        Groups of accounts that share identifiers.
       </PageTitle>
       <LoadState state={groups} empty={!!groups.data && items.length === 0}>
         No account in this run shares identifiers with another one.
@@ -104,8 +106,7 @@ export function NetworkGraph() {
           <Panel title={`Group ${chosen.id}`} aside={<Badge text={chosen.kind} tone={chosen.kind === "ring" ? "amber" : "gray"} />}>
             <GroupGraph group={chosen} runId={runId} />
             <p className="small muted">
-              A filled circle is an account selected for review. A line joins two accounts that share identifiers; a heavier, darker line means their
-              claims on the same style matched within days. Hover a line or a circle for its details; select a circle to open the customer.
+              Filled circle: selected for review. Heavier line: matched claims. Hover for details; select a circle to open the customer.
             </p>
             <Row name="Accounts">{number(chosen.size)}</Row>
             <Row name="Cases in queue">{number(chosen.selected_count)}</Row>
@@ -142,7 +143,10 @@ export function NetworkGraph() {
               </table>
             </div>
           </Panel>
-          <Panel title={`Groups in this run (${number(items.length)})`}>
+          <Panel
+            title={`Groups in this run (${number(items.length)})`}
+            help="A ring is a group whose claims matched or whose members sit in the queue together; a group that shares an address and no payment method is a household unless two claims match or two members are in the queue. Rings are listed first."
+          >
             <div className="tablewrap small-table">
               <table>
                 <thead>
@@ -171,10 +175,6 @@ export function NetworkGraph() {
                 </tbody>
               </table>
             </div>
-            <Callout>
-              A ring is a group whose claims matched or whose members sit in the queue together; a group that shares an address and no payment
-              method is a household unless two claims match or two members are in the queue. Rings are listed first.
-            </Callout>
           </Panel>
         </div>
       )}
@@ -203,12 +203,14 @@ export function AuditLog() {
   const items = log.data?.items ?? [];
   return (
     <>
-      <PageTitle title="Audit Log">Who opened, cleared, escalated or closed which case in this snapshot, newest first. Entries are append-only.</PageTitle>
+      <PageTitle title="Audit Log" help="Who opened, cleared, escalated or closed which case in this dataset. Entries are append-only.">
+        Case actions in this dataset, newest first.
+      </PageTitle>
       <Panel>
         {!runId && <div className="empty">No scored run is selected.</div>}
         {runId && (
           <LoadState state={log} empty={!!log.data && items.length === 0}>
-            No case has been opened in this snapshot yet.
+            No case has been opened in this dataset yet.
           </LoadState>
         )}
         {items.length > 0 && (
@@ -249,10 +251,9 @@ export function AuditLog() {
         )}
         {log.data?.next_cursor && <p className="small muted">Showing the latest 50 entries.</p>}
       </Panel>
-      <Callout>
-        Sign-ins, refused requests and exports are recorded too.{" "}
-        {can("administer") ? <Link to="/admin/people">Open them under People &amp; access.</Link> : "An administrator can read them under People & access."}
-      </Callout>
+      <p className="small muted">
+        Sign-ins, refused requests and exports: {can("administer") ? <Link to="/admin/people">People &amp; access</Link> : "an administrator can read them under People & access"}.
+      </p>
     </>
   );
 }
@@ -262,9 +263,16 @@ export function Profile() {
   const { me } = useSession();
   return (
     <>
-      <PageTitle title="Profile">
-        {me.auth_mode === "password" ? "Your account as ARAI knows it. You can change your password here." : "Your account as ARAI knows it. It is read from your sign-in and cannot be edited here."}
-      </PageTitle>
+      <PageTitle
+        title="Profile"
+        help={
+          me.auth_mode === "oidc"
+            ? "Your name, email, password and groups are managed in your organisation's single sign-on (Keycloak). Change them there; ARAI reads them at each sign-in."
+            : me.auth_mode === "password"
+              ? "Your account is kept in ARAI. An administrator sets your name and roles and can give you a new password; only you know the one you choose here."
+              : "This instance uses the development login: people and their roles come from its configuration, and there is no password to change."
+        }
+      />
       <div className="grid even">
         <Panel title={me.display_name} aside={<Badge text={me.status} tone={me.status === "active" ? "green" : "amber"} />}>
           <Row name="Role">{me.roles.map(label).join(", ")}</Row>
@@ -285,13 +293,6 @@ export function Profile() {
           <ChangePassword />
         </Panel>
       )}
-      <Callout>
-        {me.auth_mode === "oidc"
-          ? "Your name, email, password and groups are managed in your organisation's single sign-on (Keycloak). Change them there; ARAI reads them at each sign-in."
-          : me.auth_mode === "password"
-            ? "Your account is kept in ARAI. An administrator sets your name and roles and can give you a new password; only you know the one you choose here."
-            : "This instance uses the development login: people and their roles come from its configuration, and there is no password to change."}
-      </Callout>
     </>
   );
 }

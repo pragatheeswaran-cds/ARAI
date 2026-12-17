@@ -96,7 +96,7 @@ function statusTooltip(c: Customer): string | undefined {
  *  With `grouped`, members of one community sit under their first member so a ring reads as one block. */
 export function CustomerTable({ runId, customers, fallback, compact = false, run = null, grouped = false, selection, showRule = false }: Props) {
   const [detail] = useModelDetail();
-  const cutoff = useWorkspace().runs.find((r) => r.run_id === runId)?.cutoff; // the snapshot that names the cases
+  const cutoff = useWorkspace().runs.find((r) => r.run_id === runId)?.cutoff; // the dataset that names the cases
   const rule = !fallback && !compact && (showRule || detail);
   const selectable = customers.filter((c) => c.selected_for_review).map((c) => c.customer_id);
   const allChosen = !!selection && selectable.length > 0 && selectable.every((id) => selection.chosen.has(id));
@@ -111,10 +111,10 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
                 <input type="checkbox" aria-label="Select all listed cases" checked={allChosen} onChange={(e) => selection.setAll(selectable, e.target.checked)} />
               </th>
             )}
-            <th scope="col" title="Position in this snapshot's ranking; 1 is the first case to read">
+            <th scope="col" title="Position in this dataset's ranking; 1 is the first case to read">
               Rank
             </th>
-            <th scope="col" title="A case is the review of a customer in this snapshot: everyone in the review queue, and anyone a reviewer acted on. It is named by the snapshot's date and the customer's own number.">
+            <th scope="col" title="A case is the review of a customer in this dataset: everyone in the review queue, and anyone a reviewer acted on. It is named by the dataset's date and the customer's own number.">
               Case ID
             </th>
             <th scope="col">Customer ID</th>
@@ -141,7 +141,7 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
               </th>
             )}
             {!compact && (
-              <th scope="col" title="Where the review stands in this snapshot. Point at it for who opened or decided it, earlier snapshots and the latest note.">
+              <th scope="col" title="Where the review stands in this dataset. Point at it for who opened or decided it, earlier datasets and the latest note.">
                 Status
               </th>
             )}
@@ -178,7 +178,7 @@ export function CustomerTable({ runId, customers, fallback, compact = false, run
                   {hasCase(c) ? (
                     <strong>{caseId(c.customer_id, cutoff)}</strong>
                   ) : (
-                    <span className="muted" title="No case: not in this snapshot's review queue, and no reviewer has acted on it">
+                    <span className="muted" title="No case: not in this dataset's review queue, and no reviewer has acted on it">
                       none
                     </span>
                   )}

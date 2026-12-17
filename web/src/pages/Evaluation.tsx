@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { ApiError, allPages, api, type Candidate, type Curves, type Experiment, type ExperimentSummary, type Metric, type TruthExample } from "../api";
 import { useWorkspace } from "../App";
-import { Badge, Callout, LoadState, PageTitle, Panel, Row, Stat, label, number, percent, useLoad } from "../components/ui";
+import { Badge, Callout, Info, LoadState, PageTitle, Panel, Row, Stat, label, number, percent, useLoad } from "../components/ui";
 
 // A metric is identified by code, ranking and slice (API contract 1.3.0). Its name and scope are display text:
 // this page shows them and never selects by them, so the report can be reworded without a column going blank.
@@ -95,7 +95,10 @@ function PrecisionChart({ data }: { data: RowData[] }) {
   const scale = Math.min(1, Math.ceil(max * 10) / 10);
   return (
     <figure className="chart" aria-label="Precision at the 5% review budget by ranking">
-      <figcaption>Of the customers each ranking sends for review, the share who really abused returns (precision at the 5% budget)</figcaption>
+      <figcaption>
+        Precision at the 5% budget
+        <Info text="Of the customers each ranking sends for review, the share who really abused returns." />
+      </figcaption>
       <div className="legend">
         {(Object.keys(ROLE_COLOR) as (keyof typeof ROLE_COLOR)[]).map((role) => (
           <span key={role}>
@@ -257,7 +260,7 @@ function StressWorlds({ experiment, selectedId }: { experiment: Experiment; sele
       <table>
         <thead>
           <tr>
-            <th scope="col">World and what was changed</th>
+            <th scope="col">Stress test and what was changed</th>
             <th scope="col">Rule precision</th>
             <th scope="col">Model precision</th>
             <th scope="col">Gate against the rule</th>
@@ -298,8 +301,8 @@ function HeroCurves({ experimentId }: { experimentId: string }) {
       throw failure;
     }
   }, [experimentId, run?.run_id]);
-  if (!run) return <p className="muted">Curves need a scored run on the demonstration world; none is selected.</p>;
-  if (state.data?.mismatch) return <p className="muted">The selected run is not on the snapshot whose truth was published (another world, or an earlier snapshot of the demonstration world, when fewer customers had acted), so no curve is drawn for it.</p>;
+  if (!run) return <p className="muted">Curves need a scored run on the benchmark dataset; none is selected.</p>;
+  if (state.data?.mismatch) return <p className="muted">No curve: the selected run is not on the benchmark dataset whose labels were published.</p>;
   const curves = state.data?.curves ?? null;
   if (!curves) return <LoadState state={state} />;
   const W = 640, H = 300, L = 48, R = 16, T = 12, B = 36;
@@ -317,7 +320,7 @@ function HeroCurves({ experimentId }: { experimentId: string }) {
   return (
     <>
       <figure className="chart" aria-label="Abusers caught against alerts used, model and return-rate rule">
-        <figcaption>Of {number(curves.abusers)} simulated abusers among {number(curves.eligible_count)} eligible customers, how many the first k alerts of each ranking contain</figcaption>
+        <figcaption>Of {number(curves.abusers)} labelled abusers among {number(curves.eligible_count)} eligible customers, how many the first k alerts of each ranking contain</figcaption>
         <div className="legend">
           <span>
             <i style={{ background: ROLE_COLOR.candidate }} aria-hidden="true" /> Selected model
@@ -427,7 +430,7 @@ function Manifest({ summary }: { summary: ExperimentSummary }) {
         <Row name="Config hash">
           <code>{summary.config_hash}</code>
         </Row>
-        <Row name="Publishing commit" note="Recorded when the report was published; verification only, no refit">
+        <Row name="Publishing commit" help="Recorded when the report was published; verification only, no refit.">
           <code>{summary.git_sha ?? "not in this report (republish to record it)"}</code>
         </Row>
         <Row name="Training seeds">{seeds(summary.train_seeds)}</Row>
@@ -481,21 +484,20 @@ function TruthReveal({ experimentId }: { experimentId: string }) {
   const abusers = data ? data.examples.filter((e) => e.y_abuse === 1) : [];
   const hit = (set: Set<string> | null) => (set ? abusers.filter((e) => set.has(e.customer_id)).length : 0);
   return (
-    <Panel title="Simulation truth reveal">
-      <p className="muted">
-        Private labels of the simulated demonstration world. They exist only because the data is synthetic, and they are shown on this page only,
-        never on a customer or style page.
-      </p>
+    <Panel
+      title="Benchmark labels"
+      help="Private labels of the benchmark dataset. They are shown on this page only, never on a customer or style page."
+    >
       {!shown && (
         <button type="button" onClick={() => setShown(true)}>
-          Reveal simulated truth
+          Reveal benchmark labels
         </button>
       )}
-      {shown && <LoadState state={truth} empty={!!data && data.examples.length === 0}>No truth export was published for this experiment.</LoadState>}
+      {shown && <LoadState state={truth} empty={!!data && data.examples.length === 0}>No labels were published for this experiment.</LoadState>}
       {data && data.examples.length > 0 && (
         <>
-          <Row name="Simulated world">{data.world}</Row>
-          <Row name="Customers who abused returns in the simulation" note="Including customers with too little history to rank">
+          <Row name="Benchmark dataset">{data.world}</Row>
+          <Row name="Customers labelled as abusing returns" help="Including customers with too little history to rank.">
             {number(abusers.length)}
           </Row>
           {data.selected && data.ruleSelected ? (
@@ -508,14 +510,14 @@ function TruthReveal({ experimentId }: { experimentId: string }) {
               </Row>
             </>
           ) : (
-            <p className="muted">Open a run of world {data.world} to see how its review list compares with this truth.</p>
+            <p className="muted">Open a run of {data.world} to compare its review list with these labels.</p>
           )}
           <div className="tablewrap small-table">
             <table>
               <thead>
                 <tr>
                   <th scope="col">Customer</th>
-                  <th scope="col">Simulated truth</th>
+                  <th scope="col">Label</th>
                   <th scope="col">What they did</th>
                   {data.selected && <th scope="col">Current run</th>}
                 </tr>
@@ -532,7 +534,7 @@ function TruthReveal({ experimentId }: { experimentId: string }) {
               </tbody>
             </table>
           </div>
-          <p className="small">First 40 of {number(abusers.length)} simulated abusers shown.</p>
+          <p className="small">First 40 of {number(abusers.length)} labelled abusers shown.</p>
         </>
       )}
     </Panel>
@@ -579,8 +581,8 @@ export function Evaluation() {
     : [];
   return (
     <>
-      <PageTitle title="Evaluation">
-        Offline comparison on simulated worlds. This is the only page that uses simulated truth. Nothing here is a claim about real customers.
+      <PageTitle title="Evaluation" help="Measured offline on a labelled benchmark generated by simulation, not on live customers. This is the only page that uses those labels.">
+        Offline model validation on benchmark data.
       </PageTitle>
       <LoadState state={state} />
       {experiment && summary && (
@@ -591,7 +593,7 @@ export function Evaluation() {
               value={summary.selection_status === "selected" ? "Model selected" : summary.selection_status === "no_selected_model" ? "No winner" : "Not completed"}
               note={summary.selected_candidate_id ? NAMES[summary.selected_candidate_id] ?? summary.selected_candidate_id : "Point-estimate gate at the 5% budget"}
             />
-            <Stat name="Final test" value={label(summary.final_test_status)} note="Run once on untouched worlds; no runner-up" />
+            <Stat name="Final test" value={label(summary.final_test_status)} help="Run once on untouched benchmark data; no runner-up." />
             <Stat
               name="Promoted to scoring"
               value={summary.selected_model_id ? "Yes" : "No"}
@@ -600,23 +602,23 @@ export function Evaluation() {
             <Stat
               name={neither ? "Without claim and timing features" : "Without timing features"}
               value={percent(floor?.value)}
-              note="Same model family, training worlds: what is left without the signals this simulation makes sharp. Details below."
+              help="Precision of the same model family on training data: what is left without the signals this benchmark makes sharp."
             />
           </div>
           <Callout>
-            <strong>Read this first.</strong> Simulated data only.{" "}
+            <strong>Read this first.</strong>{" "}
             {noClaims && neither ? (
               <>
-                Two signals carry the model, and how sharply they separate abusers is a setting of this simulation: how much of what a customer
-                asks back is a transaction claim, and item returns made late in the return window. On training worlds the model reaches{" "}
+                Two signals carry the model, and how sharply they separate abusers is a setting of this benchmark: how much of what a customer
+                asks back is a transaction claim, and item returns made late in the return window. On training data the model reaches{" "}
                 {percent(all?.value)} with every feature, {percent(noClaims.value)} without the claim features, {percent(noTiming?.value)} without
                 the timing features and {percent(neither.value)} without both, against {percent(ablationRule?.value)} for the rule.{" "}
               </>
             ) : (
               <>
-                The model's precision leans on when in the return window items come back, which this simulation makes sharper than real behaviour
+                The model's precision leans on when in the return window items come back, which this benchmark makes sharper than real behaviour
                 would be: without any timing feature it is {percent(noTiming?.value)} against {percent(ablationRule?.value)} for the rule on
-                training worlds.{" "}
+                training data.{" "}
               </>
             )}
             {repeatModel && repeatRule && repeatModel.value !== null && repeatRule.value !== null && (
@@ -625,52 +627,47 @@ export function Evaluation() {
                   <>
                     Honest customers whose deliveries genuinely failed more than once are sent for review more often by the model (
                     {percent(repeatModel.value)}) than by the rule ({percent(repeatRule.value)});{" "}
-                    {repeatGated ? "the gate checks this group on validation and test worlds" : "the gate has no check for them"}.{" "}
+                    {repeatGated ? "the gate checks this group on validation and test data" : "the gate has no check for them"}.{" "}
                   </>
                 ) : (
                   <>
                     Honest customers whose deliveries genuinely failed more than once are a gate group: the model sends{" "}
                     {percent(repeatModel.value)} of them for review against {percent(repeatRule.value)} for the rule. It was trained to
-                    weigh them more heavily, which uses simulation truth that real data would not have.{" "}
+                    weigh them more heavily, which uses benchmark labels that live data would not have.{" "}
                   </>
                 )}
               </>
             )}
             {stress.length > 0 && (
               <>
-                Across the stress worlds the model's precision runs from {percent(Math.min(...stress), 0)} to {percent(Math.max(...stress), 0)}{" "}
-                as simulation settings change: quote the gap to the rule, not the level.{" "}
+                Across the stress tests the model's precision runs from {percent(Math.min(...stress), 0)} to {percent(Math.max(...stress), 0)}{" "}
+                as benchmark settings change: quote the gap to the rule, not the level.{" "}
               </>
             )}
             {target && target.value !== null && target.lower_95 !== null && (
               <>
                 The development target of {percent(target.lower_95, 0)} to {percent(target.upper_95, 0)} for the best model was{" "}
-                <strong>{target.value < target.lower_95 ? "not met" : "met"}</strong> ({percent(target.value)} on training worlds), and no
+                <strong>{target.value < target.lower_95 ? "not met" : "met"}</strong> ({percent(target.value)} on training data), and no
                 difficulty setting was changed to reach it.
               </>
             )}
           </Callout>
-          <Panel title="Abusers caught against alerts used">
-            <p className="muted">
-              Synthetic truth of the demonstration world joined to the selected run. The marker is the review budget; the two statements at it are what
-              the queue buys and what it costs.
-            </p>
+          <Panel
+            title="Abusers caught against alerts used"
+            help="Benchmark labels joined to the selected run. The marker is the review budget; the two figures at it are what the queue buys and what it costs."
+          >
             <HeroCurves experimentId={experimentId} />
           </Panel>
-          <Panel title="How often each ranking is right">
+          <Panel
+            title="How often each ranking is right"
+            help="The gate: strictly higher precision than the return-rate rule and no higher review rate in each honest group shown, at the 5% budget. The heavy-returner group is defined on return rate itself, so the rule always does worst there; the other groups are the informative checks. The rulebook and the volume-only model are references and can never be selected. Spreads come from resampling whole benchmark datasets; they are not significance tests."
+          >
             <p className="muted">Measured on: {scope}.</p>
             <PrecisionChart data={data} />
             <Scorecard data={data} />
-            <Callout>
-              The gate: strictly higher precision than the return-rate rule and no higher review rate in each honest group shown, at the 5%
-              budget. The heavy-returner group is defined on return rate itself, so the rule always does worst there; the other groups are
-              the informative checks. The rulebook and the volume-only model are references and can never be selected. Spreads come from
-              resampling whole simulated worlds; they are not significance tests.
-            </Callout>
           </Panel>
           <div className="grid">
-            <Panel title="What kinds of abuse are found">
-              <p className="muted">Share of each kind of abuser caught within the 5% budget. One customer can be in more than one row.</p>
+            <Panel title="What kinds of abuse are found" help="Share of each kind of abuser caught within the 5% budget. One customer can be in more than one row.">
               <div className="tablewrap">
                 <table>
                   <thead>
@@ -718,12 +715,12 @@ export function Evaluation() {
                 </table>
               </div>
             </Panel>
-            <Panel title="World by world">
+            <Panel title="By benchmark dataset">
               <div className="tablewrap">
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col">Simulated world</th>
+                      <th scope="col">Benchmark dataset</th>
                       <th scope="col">Rule precision</th>
                       <th scope="col">Model precision</th>
                     </tr>
@@ -749,47 +746,38 @@ export function Evaluation() {
               )}
             </Panel>
           </div>
-          <Panel title="Where the model is wrong, and how it differs from the rule">
+          <Panel
+            title="Where the model is wrong, and how it differs from the rule"
+            help="Groups overlap and are not added up. Most false positives are honest customers with repeated genuine delivery failures. Most missed abusers acted only once."
+          >
             <div className="grid even">
               <div>
                 <MetricList metrics={experiment.error_account.filter((m) => m.slice === "validation")} />
               </div>
               <div>
                 {experiment.error_account.some((m) => m.slice === "test") && <MetricList metrics={experiment.error_account.filter((m) => m.slice === "test")} />}
-                <Callout>
-                  Groups overlap and are not added up. Most false positives are honest customers with repeated genuine delivery failures. Most
-                  missed abusers acted only once.
-                </Callout>
               </div>
             </div>
           </Panel>
           <div className="grid">
-            <Panel title="Honest customers sent for review">
-              <p className="muted">
-                Share of each honest group that would be sent for review at the 5% budget, on training worlds. Groups overlap.
-              </p>
+            <Panel
+              title="Honest customers sent for review"
+              help="Share of each honest group that would be sent for review at the 5% budget, on training data. Groups overlap; rows marked gate group are checked by the gate. Honest customers whose parcels genuinely went missing or arrived wrong more than once have a record that looks like repeated deceptive claims, so a claim-driven model is most likely to send them for review wrongly. Treat a claim-driven selection as a reason to look at the deliveries, not as a finding."
+            >
               <HonestGroups experiment={experiment} />
-              <Callout>
-                Honest customers whose parcels genuinely went missing or arrived wrong more than once have a record that looks like repeated
-                deceptive claims, so they are the group a claim-driven model is most likely to send for review wrongly. Rows marked gate group
-                are checked by the gate. Treat a claim-driven selection as a reason to look at the deliveries, not as a finding.
-              </Callout>
             </Panel>
-            <Panel title="Stress worlds: one setting changed per world">
-              <p className="muted">The frozen models on worlds that took no part in training. Diagnostic only; nothing is selected from them.</p>
+            <Panel
+              title="Stress tests: one setting changed per test"
+              help="The frozen models on benchmark datasets that took no part in training. Diagnostic only; nothing is selected from them. The level moves with how often abusers act in the benchmark; the ordering of rule and model does not. The gap is the result, not the percentage."
+            >
               <StressWorlds experiment={experiment} selectedId={selected?.id ?? null} />
-              <Callout>
-                The level moves with how often simulated abusers act; the ordering of rule and model does not. The gap is the result, not the
-                percentage.
-              </Callout>
             </Panel>
           </div>
           <div className="grid">
-            <Panel title="Difficulty and what the result depends on">
-              <p className="muted">
-                The difficulty of the simulation is a design setting with stated targets. These checks were made on training worlds before any
-                validation world existed.
-              </p>
+            <Panel
+              title="Difficulty and what the result depends on"
+              help="The difficulty of the benchmark is a design setting with stated targets; these checks were made on training data before any validation data existed. The model leans on two things this benchmark makes sharp: abusers claim far more often than deliveries really fail, and honest customers rarely return in the last quarter of the window. Real customers blur both, so on real data both signals would be weaker. The figure without either family is the floor to keep in mind."
+            >
               <MetricList
                 metrics={references
                   .filter((m) => m.slice === "calibration" || m.slice === "ablation")
@@ -807,16 +795,13 @@ export function Evaluation() {
                   )}
               />
               <Row name="Calibration levers changed">{experiment.difficulty_calibration.calibrated ? experiment.difficulty_calibration.levers.join(", ") : "None"}</Row>
-              <Callout>
-                The model leans on two things this simulation makes sharp: abusers claim far more often than deliveries really fail, and honest
-                customers rarely return in the last quarter of the window. Real customers blur both, so on real data both signals would be
-                weaker. The figure without either family is the floor to keep in mind. Record:{" "}
-                {experiment.difficulty_calibration.record_ref ?? "n/a"}.
-              </Callout>
+              <Row name="Calibration record">{experiment.difficulty_calibration.record_ref ?? "n/a"}</Row>
             </Panel>
-            <Panel title="Style signals and wardrobing indicator (report only)">
+            <Panel
+              title="Style signals and wardrobing indicator (report only)"
+              help="These are reported, never gated. They are shown to an analyst as evidence and are not part of the model score."
+            >
               <MetricList metrics={[...experiment.style_metrics, ...experiment.wardrobing_metrics]} />
-              <Callout>These are reported, never gated. They are shown to an analyst as evidence and are not part of the model score.</Callout>
             </Panel>
           </div>
           <div className="grid">

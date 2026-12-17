@@ -119,7 +119,7 @@ describe("evaluation page, experiment with a gate leg for repeat genuine claiman
     expect(within(row).getByText("4.9%")).toBeInTheDocument();
     const caveat = screen.getByText("Read this first.").parentElement!;
     expect(caveat).toHaveTextContent("are a gate group: the model sends 4.9% of them for review against 6.7% for the rule");
-    expect(caveat).toHaveTextContent("simulation truth that real data would not have");
+    expect(caveat).toHaveTextContent("benchmark labels that live data would not have");
     expect(screen.getByRole("row", { name: /Two or more genuinely failed deliveries/ })).toHaveTextContent("(gate group)");
   });
   it("shows the fifth leg, for customers with one genuine failure, when the experiment has it", async () => {

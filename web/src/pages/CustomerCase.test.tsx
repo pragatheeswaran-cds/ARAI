@@ -72,7 +72,7 @@ describe("Investigation Details", () => {
     for (const title of ["Why this score", "Investigation memo", "Expected vs actual returns", "Wardrobing indicator", "Case Summary"]) {
       expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     }
-    expect(screen.getByText(/it is not a finding of misconduct/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /it is not a finding of misconduct/ })).toBeInTheDocument(); // behind the title's "i"
   });
 
   it("shows the returns as figures, a chart, timing and styles", async () => {
@@ -106,7 +106,7 @@ describe("Investigation Details", () => {
     await userEvent.click(screen.getByRole("tab", { name: "linked accounts" }));
     expect(within(screen.getByRole("region", { name: "Linked accounts at a glance" })).getByText("Accounts in the group").parentElement).toHaveTextContent("none");
     await userEvent.click(screen.getByRole("tab", { name: "history" }));
-    expect(screen.getByText(/This is the only scored snapshot of W5401/)).toBeInTheDocument();
+    expect(screen.getByText(/This is the only scored dataset\./)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "notes" }));
     expect(screen.getByRole("heading", { name: "No entry yet" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add a note" })).toBeInTheDocument();

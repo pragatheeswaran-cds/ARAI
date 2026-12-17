@@ -49,7 +49,7 @@ export function PasswordSignIn({ onSignedIn }: { onSignedIn: (me: Me) => void })
   };
   return (
     <form className="account-form" aria-label="Sign in" onSubmit={(event) => void submit(event)}>
-      <p className="small">Sign in with your own account. An administrator creates accounts and can give you a new password.</p>
+
       <label>
         User name
         <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={100} required autoFocus value={username} onChange={(event) => setUsername(event.target.value)} />
@@ -68,6 +68,7 @@ export function PasswordSignIn({ onSignedIn }: { onSignedIn: (me: Me) => void })
           {busy ? "Signing in..." : "Sign in"}
         </button>
       </div>
+      <p className="small">No account, or forgot the password? Ask an administrator.</p>
     </form>
   );
 }
@@ -109,7 +110,7 @@ export function ChangePassword({ forced = false, onChanged }: { forced?: boolean
       <label>
         New password
         <input name="new-password" type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} maxLength={200} required value={next} onChange={(event) => setNext(event.target.value)} />
-        <small>At least {PASSWORD_MIN_LENGTH} characters, without your name. A few unrelated words work well.</small>
+        <small>At least {PASSWORD_MIN_LENGTH} characters, without your name.</small>
       </label>
       <label>
         New password, again

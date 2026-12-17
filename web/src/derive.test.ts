@@ -98,7 +98,7 @@ describe("contract 1.14.0 helpers", () => {
       wardrobing: { status: "possible" }, community: { id: "W1-LX", kind: "ring", size: 3 },
       reviews: [{ created_at: "2026-10-15T10:00:00Z", reviewer_name: "Asha", kind: "open", disposition: "needs_investigation", note: "Checked the timing." }],
     });
-    expect(text).toContain("Case CASE-260809-1 / snapshot 09 Aug 2026\nCustomer W1-C1 / world W1 / run run-1");
+    expect(text).toContain("Case CASE-260809-1 / dataset 09 Aug 2026\nCustomer W1-C1 / source W1 / run run-1");
     expect(text).toContain("not a finding of misconduct");
     expect(text).toContain("Requested 12 of 29 mature units; expected 5.7 (normal band 1.5 to 10.0)");
     expect(text).toContain("Refunds paid INR 12,345, of which INR 2,000 on transaction claims");
@@ -111,13 +111,13 @@ describe("contract 1.14.0 helpers", () => {
   });
 });
 
-describe("snapshots of one world (contract 1.15.0)", () => {
+describe("datasets of one world (contract 1.15.0)", () => {
   const before = (over: object) => ({ cutoff: "2026-08-09T18:29:59Z", run_id: "run-aug", present: true, rank: 40, risk_score: 96.1, selected_for_review: true, workflow_state: null, ...over });
-  it("names a snapshot by its cutoff date in IST", () => {
+  it("names a dataset by its cutoff date in IST", () => {
     expect(snapshotDate("2026-08-09T18:29:59Z")).toBe("09 Aug 2026");
     expect(snapshotDate(null)).toBe("n/a");
   });
-  it("places a customer against the previous snapshot in one phrase", () => {
+  it("places a customer against the previous dataset in one phrase", () => {
     expect(historyNote({ selected_for_review: true, previous: null, earlier_decision: null })).toBeNull();
     expect(historyNote({ selected_for_review: true, previous: before({}), earlier_decision: null })).toBe("also in the 09 Aug 2026 queue (rank 40)");
     expect(historyNote({ selected_for_review: true, previous: before({ selected_for_review: false, rank: 1200 }), earlier_decision: null })).toBe(
@@ -129,11 +129,11 @@ describe("snapshots of one world (contract 1.15.0)", () => {
       "new account since 09 Aug 2026",
     );
   });
-  it("says how an earlier snapshot's review ended", () => {
+  it("says how an earlier dataset's review ended", () => {
     const decision = { state: "closed" as const, outcome: "cleared" as const, decided_by: "Ravi", decided_at: "2026-08-12T10:00:00Z", cutoff: "2026-08-09T18:29:59Z" };
-    expect(earlierDecisionNote({ selected_for_review: true, previous: null, earlier_decision: decision })).toBe("cleared on the 09 Aug 2026 snapshot by Ravi");
+    expect(earlierDecisionNote({ selected_for_review: true, previous: null, earlier_decision: decision })).toBe("cleared on the 09 Aug 2026 dataset by Ravi");
   });
-  it("opens the workspace on the newest run of the latest snapshot, whatever order snapshots were scored in", () => {
+  it("opens the workspace on the newest run of the latest dataset, whatever order datasets were scored in", () => {
     const runs = [
       { run_id: "aug-rescore", status: "succeeded" as const, cutoff: "2026-08-09T18:29:59Z" },
       { run_id: "sep-running", status: "running" as const, cutoff: "2026-09-09T18:29:59Z" },
@@ -144,15 +144,15 @@ describe("snapshots of one world (contract 1.15.0)", () => {
     expect(latestSnapshotRun(runs)?.run_id).toBe("sep");
     expect(latestSnapshotRun([])).toBeNull();
   });
-  it("names a case by its snapshot and the customer, and gives an auto-logged customer none", () => {
+  it("names a case by its dataset and the customer, and gives an auto-logged customer none", () => {
     expect(caseId("W5401-C03245", "2026-08-09T18:29:59Z")).toBe("CASE-260809-03245");
-    expect(caseId("W5401-C03245", "2026-09-09T18:29:59Z")).toBe("CASE-260909-03245"); // the same customer, the next snapshot's case
+    expect(caseId("W5401-C03245", "2026-09-09T18:29:59Z")).toBe("CASE-260909-03245"); // the same customer, the next dataset's case
     expect(caseId("W5401-C03245", null)).toBe("CASE-03245");
     expect(hasCase({ workflow: { state: "new" } } as Customer)).toBe(true);
     expect(hasCase({ workflow: { state: "closed" } } as Customer)).toBe(true);
     expect(hasCase({ workflow: { state: "auto_logged" } } as Customer)).toBe(false);
   });
-  it("offers each snapshot once in the switcher, by its newest succeeded run, and keeps the run being viewed", () => {
+  it("offers each dataset once in the switcher, by its newest succeeded run, and keeps the run being viewed", () => {
     const runs = [
       { run_id: "aug-rescore", status: "succeeded" as const, cutoff: "2026-08-09T18:29:59Z", world_id: "W5401" },
       { run_id: "sep-running", status: "running" as const, cutoff: "2026-10-09T18:29:59Z", world_id: "W5401" },
