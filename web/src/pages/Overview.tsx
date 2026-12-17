@@ -586,7 +586,7 @@ export function Overview() {
       {!fallback && (refunds || lists.data) && (
         <Panel
           title="Model and return-rate rule compared"
-          help={`Both rankings were given the same review budget of ${number(selected)} customers. These lists compare two rankings of the same run; they say nothing about who actually abused returns. Refunds are observed money from the dataset, not losses. Benchmark labels appear only on the Evaluation page.`}
+          help={`Both rankings were given the same review budget of ${number(selected)} customers. These lists compare two rankings of the same run; they are not a finding about any customer. Refunds are observed money from the dataset, not losses. Benchmark labels appear only on the Evaluation page.`}
         >
           {refunds && (
             <div className="stack dash-compare">

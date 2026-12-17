@@ -653,7 +653,7 @@ function TruthReveal({ experimentId }: { experimentId: string }) {
               </tbody>
             </table>
           </div>
-          <p className="small">First 40 of {number(abusers.length)} customers labelled as return abuse in the benchmark shown.</p>
+          {abusers.length > 40 && <p className="small">First 40 of {number(abusers.length)} customers labelled as return abuse in the benchmark shown.</p>}
         </>
       )}
     </Panel>

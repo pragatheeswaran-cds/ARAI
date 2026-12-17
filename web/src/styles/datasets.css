@@ -74,3 +74,9 @@ table[aria-label="Runs"] td, table[aria-label="Registered datasets"] td { overfl
 table[aria-label="Runs"] td:first-child { min-width: 150px; }
 table[aria-label="Runs"] td:nth-child(4) { min-width: 220px; }
 table[aria-label="Runs"] td:first-child strong { white-space: nowrap; }
+/* phone: the longest file name (return_order_line.csv) stays on one line beside its state and its button */
+@media (max-width: 640px) {
+  .filelist li { gap: 2px 6px; }
+  .filelist .file-name { font-size: 11.5px; letter-spacing: -0.2px; }
+  .filelist button { padding: 0 7px; }
+}
